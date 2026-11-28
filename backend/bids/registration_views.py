@@ -8,6 +8,8 @@ from django.db import transaction, IntegrityError
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 from .models import Inspector
+from .terms import INSPECTOR_TERMS_VERSION
+from django.utils import timezone
 from .invitations import INVITATION_AGE
 from .inspector_views import InspectorForm
 
@@ -25,6 +27,8 @@ def inspector_registration(request):
                 return JsonResponse({'error': 'Invitation is unavailable or already used.'}, status=400)
             if request.method == 'GET':
                 return JsonResponse({'email': inspector.email, 'fullName': '' if inspector.name.casefold() == inspector.email.casefold() else inspector.name, 'inspectorId': inspector.pk, 'inspectorNumber': inspector.inspectorNumber})
+            if data.get('acceptedTerms') is not True or data.get('termsVersion') != INSPECTOR_TERMS_VERSION:
+                return JsonResponse({'error': 'Read and accept the current Inspector Terms and Conditions before registering.'}, status=400)
             name = data.get('fullName', '')
             password = data.get('password', '')
             if not isinstance(name, str) or not name.strip() or len(name.strip()) > 200 or not isinstance(password, str):
@@ -50,6 +54,10 @@ def inspector_registration(request):
             inspector = form.save(commit=False)
             inspector.name = name.strip()
             inspector.user = user
+            inspector.termsAcceptedAt = timezone.now()
+            inspector.termsVersion = INSPECTOR_TERMS_VERSION
+            inspector.termsAcceptedName = name.strip()
+            inspector.termsAcceptedEmail = inspector.email
             inspector.save()
             return JsonResponse({'registered': True, 'status': 'Active' if inspector.is_active else 'Inactive', 'email': inspector.email, 'fullName': '' if inspector.name.casefold() == inspector.email.casefold() else inspector.name, 'inspectorId': inspector.pk, 'inspectorNumber': inspector.inspectorNumber}, status=201)
     except signing.BadSignature:

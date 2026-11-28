@@ -3,6 +3,7 @@ from django.core import signing
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from .models import Inspector
+from .terms import INSPECTOR_TERMS_VERSION
 
 
 class RegistrationTests(TestCase):
@@ -12,7 +13,7 @@ class RegistrationTests(TestCase):
         self.token = signing.dumps({'inspectorId': self.inspector.pk, 'email': self.inspector.email}, salt='inspector-registration')
 
     def register(self, token, **changes):
-        data = {'token': token, 'fullName': 'Inspector Name', 'password': 'Unique-Inspector-4829!', 'email': 'invited@example.com', 'phone': '7165550123', 'address': '123 Main St', 'city': 'Buffalo', 'state': 'NY', 'zipCode': '14228'}
+        data = {'acceptedTerms': True, 'termsVersion': INSPECTOR_TERMS_VERSION, 'token': token, 'fullName': 'Inspector Name', 'password': 'Unique-Inspector-4829!', 'email': 'invited@example.com', 'phone': '7165550123', 'address': '123 Main St', 'city': 'Buffalo', 'state': 'NY', 'zipCode': '14228'}
         data.update(changes)
         return self.client.post('/api/inspector-registration/', data=json.dumps(data), content_type='application/json')
 
@@ -57,3 +58,22 @@ class RegistrationTests(TestCase):
         self.assertEqual(self.inspector.focus, 'Inspection')
         self.assertEqual(self.inspector.region, 'Western NY')
         self.assertEqual(self.inspector.notes, 'Admin notes')
+
+
+    def test_terms_must_be_explicitly_accepted_and_current(self):
+        for changes in [{'acceptedTerms': False}, {'acceptedTerms': 'true'}, {'termsVersion': 'old-version'}]:
+            response = self.register(self.token, **changes)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('Terms and Conditions', response.json()['error'])
+        self.inspector.refresh_from_db()
+        self.assertIsNone(self.inspector.user_id)
+        self.assertIsNone(self.inspector.termsAcceptedAt)
+
+    def test_registration_records_accepted_terms_without_trusting_client_timestamp(self):
+        response = self.register(self.token, termsAcceptedAt='2000-01-01T00:00:00Z')
+        self.assertEqual(response.status_code, 201, response.content)
+        self.inspector.refresh_from_db()
+        self.assertEqual(self.inspector.termsVersion, INSPECTOR_TERMS_VERSION)
+        self.assertEqual(self.inspector.termsAcceptedName, 'Inspector Name')
+        self.assertEqual(self.inspector.termsAcceptedEmail, 'invited@example.com')
+        self.assertGreater(self.inspector.termsAcceptedAt.year, 2000)

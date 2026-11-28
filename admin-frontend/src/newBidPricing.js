@@ -1,6 +1,6 @@
 import { tierSubtotals } from './tierRates';
 
-export const usesNewBidTiers = (values) => values.appraisalType === 'Machinery & Equipment (M&E)' && values.reportFormat === 'Onsite';
+export const usesNewBidTiers = (values) => values.appraisalType === 'Machinery & Equipment (M&E)' && ['Onsite', 'Desktop'].includes(values.reportFormat);
 
 export function newBidSubtotals(values) {
     if (usesNewBidTiers(values)) return tierSubtotals(values);

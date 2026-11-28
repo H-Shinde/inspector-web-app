@@ -111,7 +111,7 @@ export default function HistoryRecordDetails({ record, onBack }) {
                         </div>
                     ) : sectionGroups[activeSection] ? (
                         <div className="job_section_fields">
-                            {sectionGroups[activeSection].map((sectionName, groupIndex) => {
+                            {sectionGroups[activeSection].filter(section => section !== 'Inspection Fees' || !(record?.appraisalType === 'Machinery & Equipment (M&E)' && record?.reportFormat === 'Desktop')).map((sectionName, groupIndex) => {
                                 const hasHistory = ['Asset Valuation', 'Inspection Fees'].includes(sectionName);
                                 const entries = valuationHistory.filter((entry) => entry.status === historyStatus && (entry.section || 'Asset Valuation') === sectionName);
                                 return (

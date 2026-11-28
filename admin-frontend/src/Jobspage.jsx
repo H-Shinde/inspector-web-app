@@ -395,7 +395,7 @@ function Jobspage({ navigate = (url) => window.location.assign(url) }) {
                     </div>
                 ) : sectionGroups[activeSection] ? (
                     <div className="job_section_fields">
-                        {sectionGroups[activeSection].map((sectionName) => (
+                        {sectionGroups[activeSection].filter(section => section !== 'Inspection Fees' || !(job?.appraisalType === 'Machinery & Equipment (M&E)' && job?.reportFormat === 'Desktop')).map((sectionName) => (
                         <section className="job_combined_group" key={sectionName} aria-label={sectionName}>
                         <h3>{sectionName}</h3>
                             <div>

@@ -1,3 +1,5 @@
+import InspectorTerms from './InspectorTerms';
+import inspectorTerms from '../inspectorTerms.json';
 import StateSelect from '../StateSelect';
 import React, { useState } from "react";
 import AppShell from "./AppShell";
@@ -32,6 +34,19 @@ const css = `
 .ps__terms label { flex: 1; display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .ps__terms input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand); }
 .ps__doc { appearance: none; border: 0; background: none; padding: 4px; color: var(--muted); display: flex; cursor: pointer; }
+.ps__doc { align-items: center; gap: 5px; color: var(--brand); font: 600 12px var(--font-family-ui); }
+.ps__terms-dialog { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid #c8d4e0; border-radius: 16px; color: #0f172a; background: #fff; font: 14px/1.65 var(--font-family-ui); }
+.ps__terms-dialog[open] { display: flex; flex-direction: column; }
+.ps__terms-dialog::backdrop { background: #0f172a99; }
+.ps__terms-dialog header, .ps__terms-dialog footer { flex: none; padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ps__terms-dialog header { border-bottom: 1px solid #e5e9ee; }
+.ps__terms-dialog h2 { font-size: 18px; }
+.ps__terms-dialog article { min-height: 0; overflow-y: scroll; scrollbar-gutter: stable; scrollbar-color: #66869a #e8eef3; padding: 8px 20px 20px; }
+.ps__terms-dialog article p { margin: 12px 0; white-space: pre-line; }
+.ps__terms-dialog h3 { margin: 24px 0 8px; font-size: 16px; }
+.ps__terms-dialog footer { border-top: 1px solid #e5e9ee; }
+.ps__terms-dialog button { cursor: pointer; padding: 8px 12px; border: 1px solid #c8d4e0; border-radius: 8px; background: #f5f7fa; color: #005581; font: 600 13px var(--font-family-ui); }
+.ps__terms-dialog a { color: #005581; }
 .ps__banner { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px;
   color: var(--danger); background: #fef3f2; border: 1px solid #fecdca; }
 `;
@@ -63,7 +78,6 @@ export default function ProfileSetup({
   email: initialEmail = "",
   logoSrc,
   onSubmit = () => {},
-  onViewTerms = () => {},
 }) {
   const [fullName, setFullName] = useState(initialName);
   const [email, setEmail] = useState(initialEmail);
@@ -74,6 +88,7 @@ export default function ProfileSetup({
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
@@ -95,7 +110,7 @@ export default function ProfileSetup({
     if (Object.values(errors).some(Boolean)) return;
     try {
       setBusy(true);
-      await onSubmit({ fullName: fullName.trim(), email: email.trim(), password, ...profile });
+      await onSubmit({ fullName: fullName.trim(), email: email.trim(), password, ...profile, acceptedTerms: true, termsVersion: inspectorTerms.version });
     } catch (err) {
       setFormError(err?.message || "Something went wrong. Please try again.");
     } finally {
@@ -178,8 +193,8 @@ export default function ProfileSetup({
                 <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
                 Terms &amp; Conditions
               </label>
-              <button type="button" className="ps__doc" onClick={onViewTerms} aria-label="Read terms and conditions">
-                <Svg size={20}>
+              <button type="button" className="ps__doc" onClick={() => setTermsOpen(true)} aria-label="Read terms and conditions">
+                Read terms <Svg size={20}>
                   <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
                   <path d="M14 3v5h5" /><path d="m9 14 2 2 4-4" />
                 </Svg>
@@ -190,6 +205,7 @@ export default function ProfileSetup({
         </div>
         {formError && <div className="ps__banner" role="alert">{formError}</div>}
       </form>
+      {termsOpen && <InspectorTerms onClose={() => setTermsOpen(false)} />}
     </AppShell>
   );
 }

@@ -1,3 +1,4 @@
+from .terms import INSPECTOR_TERMS_VERSION
 import json
 import re
 import time
@@ -27,7 +28,7 @@ class InvitationDeliveryTests(TestCase):
 
     def register(self, token, email='invited@example.com'):
         self.client.logout()
-        values = dict(token=token, fullName='Invited Inspector', email=email, password='Unique-Inspector-4829!', phone='7165550123', address='123 Main St', city='Buffalo', state='NY', zipCode='14228')
+        values = dict(acceptedTerms=True, termsVersion=INSPECTOR_TERMS_VERSION, token=token, fullName='Invited Inspector', email=email, password='Unique-Inspector-4829!', phone='7165550123', address='123 Main St', city='Buffalo', state='NY', zipCode='14228')
         return self.client.post('/api/inspector-registration/', data=json.dumps(values), content_type='application/json')
 
     def test_invite_goes_to_exact_email_with_random_signed_nonce(self):
@@ -103,7 +104,7 @@ class InvitationDeliveryTests(TestCase):
     def test_registration_and_login_leave_an_existing_admin_session_intact(self):
         result = self.invite()
         token = self.token()
-        values = dict(token=token, fullName='Invited Inspector', email='invited@example.com', password='Unique-Inspector-4829!', phone='7165550123', address='123 Main St', city='Buffalo', state='NY', zipCode='14228')
+        values = dict(acceptedTerms=True, termsVersion=INSPECTOR_TERMS_VERSION, token=token, fullName='Invited Inspector', email='invited@example.com', password='Unique-Inspector-4829!', phone='7165550123', address='123 Main St', city='Buffalo', state='NY', zipCode='14228')
         csrf = self.client.get('/api/auth/inspector-csrf/').json()['csrfToken']
         response = self.client.post('/api/inspector-registration/', data=json.dumps(values), content_type='application/json', HTTP_X_CSRFTOKEN=csrf)
         self.assertEqual(response.status_code, 201, response.content)

@@ -28,7 +28,18 @@ class TierSettingsTests(TestCase):
 
     def test_defaults_boundaries_and_custom_appraisal(self):
         bid = SimpleNamespace(totalInspectedItems=11, totalNonInspectedItems=2, tier=1, reportFormat='Onsite', nonAppraisalRate=Decimal('0'), tierRates=default_tier_tables())
-        self.assertEqual(subtotals(bid), (Decimal('312.50'), Decimal('330')))
+        self.assertEqual(subtotals(bid), (Decimal('123.00'), Decimal('66.00')))
         bid.tierRates['appraisal'][0][1] = '40.00'
         self.assertEqual(subtotals(bid)[1], Decimal('440'))
-        self.assertEqual(default_tier_tables()['appraisal'][0][1], '30')
+        self.assertEqual(default_tier_tables()['appraisal'][0][1], '6.00')
+
+
+    def test_all_75_screenshot_cells_and_quantity_brackets(self):
+        from .tier_rates import rate
+        tables = default_tier_tables()
+        for tier in range(1, 6):
+            for column in range(5):
+                for count in [column * 10 + 1, (column + 1) * 10]:
+                    self.assertEqual(rate(tables['inspection'], tier, count), Decimal(tier * 10 + column))
+                    self.assertEqual(rate(tables['nonAppraisedInspection'], tier, count), Decimal(tier + column))
+                    self.assertEqual(rate(tables['appraisal'], tier, count), Decimal(tier + 4 + column))

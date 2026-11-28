@@ -9,7 +9,7 @@ import ValidatedForm from './ValidatedForm';
 import { CALCULATION_VALUATION, appraisalTypeLabel } from './appraisalTypes';
 import LogoutButton from './LogoutButton';
 import { createServerBid, listClients, clientToBidFields, uploadBidAgreement } from './bidsApi';
-import { bidSections as sections, getBidSections } from './bidSections';
+import { bidSections as sections, getBidSections, getNewBidSections } from './bidSections';
 import { useEffect, useRef, useState } from 'react';
 import { calculateTotalBid } from './bidFields';
 import { BUSINESS_VALUATION, MACHINERY_EQUIPMENT, downloadAgreement, generateEngagementAgreement } from './engagementAgreement';
@@ -59,6 +59,7 @@ function AddBidpage() {
             ...Object.fromEntries(sections.flatMap(([, fields]) => fields.map(([field, , type]) => [field, field === 'status' ? 'Pending' : type === 'checkbox' ? false : '']))),
             completionDays,
             nonAppraisalRate: '0.00',
+            inspectionTier: '1', appraisalTier: '1',
             date: requestDate,
             valueDate: calculateValueDate(requestDate, completionDays),
         };
@@ -77,7 +78,15 @@ function AddBidpage() {
     const [agreementError, setAgreementError] = useState('');
     const isMachinery = draft.appraisalType === MACHINERY_EQUIPMENT;
     const usesTiers = usesNewBidTiers(draft);
-    const visibleSections = getBidSections(draft.appraisalType)
+    const appliedRateType = useRef(null);
+    useEffect(() => {
+        if (!calculationSettings.data || isMachinery || appliedRateType.current === draft.appraisalType) return;
+        const key = draft.appraisalType === 'Calculation Valuation' ? 'cvRate' : 'bvRate';
+        const amount = calculationSettings.data.valuationRates?.[key] || '0.00';
+        setDraft(previous => ({ ...previous, bidAmount: amount }));
+        appliedRateType.current = draft.appraisalType;
+    }, [draft.appraisalType, calculationSettings.data, isMachinery]);
+    const visibleSections = getNewBidSections(draft.appraisalType, draft.reportFormat)
         .map(([title, fields]) => [title, fields.filter(([field]) => field !== 'tier' || usesTiers)])
         .filter(([title]) => !(isMachinery && draft.reportFormat === 'Desktop' && title === 'Inspection Fees'))
         .map(([title, fields]) => [title,
@@ -94,8 +103,8 @@ function AddBidpage() {
         ? [...fields].sort((a, b) => contactFieldOrder[title].indexOf(a[0]) - contactFieldOrder[title].indexOf(b[0])) : fields]);
     const visibleFields = new Set(visibleSections.flatMap(([, fields]) => fields.map(([field]) => field)));
     const submissionDraft = {
-        ...Object.fromEntries(Object.entries(draft).filter(([field]) => field !== 'tier' && (!isMachinery || visibleFields.has(field)))),
-        calculationVersion: usesTiers ? 'tiers-v1' : 'rates-v1',
+        ...Object.fromEntries(Object.entries(draft).filter(([field]) => field !== 'tier' && visibleFields.has(field))),
+        calculationVersion: usesTiers ? (draft.reportFormat === 'Desktop' ? 'desktop-tiers-v1' : 'tiers-v1') : 'flat-v1',
         calculationRules: calculationSettings.data?.rules,
         ...(usesTiers ? { tierRates: calculationSettings.data?.tierRates, tier: draft.tier || '1' } : {}),
     };
@@ -315,10 +324,10 @@ function AddBidpage() {
                             {fields.map(([field, label, type = 'text']) => (
                                 field === 'reportFormat' ? null :
                                 <div className={`bid_detail_field add_bid_${field}${type === 'checkbox' ? ' add_bid_checkbox' : ''}`} key={field}>
-                                    <label htmlFor={`add-${field}`}>{label}{type === 'checkbox' && assetPercentageFields.includes(field) && (() => { const rule = calculationTerms(submissionDraft).find((term) => term.field === field && term.mode === 'percentage'); return rule ? ` (+${rule.multiplier}%)` : ''; })()}</label>
+                                    <label htmlFor={`add-${field}`}>{draft.reportFormat === "Desktop" && field === "nonAppraisalRate" ? "Non-Appraised Appraisal Rate" : label}{type === 'checkbox' && assetPercentageFields.includes(field) && (() => { const rule = calculationTerms(submissionDraft).find((term) => term.field === field && term.mode === 'percentage'); return rule ? ` (+${rule.multiplier}%)` : ''; })()}</label>
                                     {['state', 'clientState'].includes(field) ? <StateTypeahead id={`add-${field}`} name={field} autoComplete="new-password" value={draft[field]} onChange={(value) => setDraft((previous) => ({ ...previous, [field]: value }))} /> : type === 'tier' ? (
-                                        <select id={`add-${field}`} name={field} value={draft.tier || '1'} onChange={(event) => setDraft({ ...draft, tier: event.target.value })}>{[1,2,3,4,5].map((tier) => <option key={tier} value={tier}>Tier {tier}</option>)}</select>
-                                    ) : usesTiers && ['inspectionRate', 'appraisalRate', 'nonAppraisedInspectionRate'].includes(field) ? (
+                                        <select id={`add-${field}`} name={field} value={draft[field] || '1'} onChange={(event) => setDraft({ ...draft, [field]: event.target.value })}>{[1,2,3,4,5].map((tier) => <option key={tier} value={tier}>Tier {tier}</option>)}</select>
+                                    ) : usesTiers && (['inspectionRate', 'appraisalRate', 'nonAppraisedInspectionRate'].includes(field) || (draft.reportFormat === 'Desktop' && field === 'nonAppraisalRate')) ? (
                                         <input id={`add-${field}`} readOnly value={subtotals[field].toFixed(2)} />
                                     ) : type === 'appraisalType' ? (
                                         <select id={`add-${field}`} name={field} required value={reportSelection(draft)} onChange={(event) => setDraft(withFeeDefaults({ ...draft, ...reportFields(event.target.value) }))}>
@@ -351,6 +360,7 @@ function AddBidpage() {
                                             disabled={(field === 'discount' && !draft.pdfOnly) || (field === 'rushDiscount' && !draft.rush)}
 
                                             onChange={(event) => {
+                                                if (field === 'bidAmount') appliedRateType.current = draft.appraisalType;
                                                 const value = type === 'checkbox' ? event.target.checked : event.target.value;
                                                 setDraft((previous) => {
                                                     const next = { ...previous, [field]: value };
@@ -365,7 +375,7 @@ function AddBidpage() {
                                 </div>
                             ))}
                         </div>
-                        {title === 'Pricing' && <p id="total-bid-help" className="add_bid_pricing_help">Total Bid = Inspection Total + Appraisal Total + Rush Fee − PDF Discount + Consolidation Fee. Consolidation adds ${feeDefault(draft, 'consolidationFee') || '0.00'} when selected.</p>}
+                        {title === 'Pricing' && <p id="total-bid-help" className="add_bid_pricing_help">Total Bid = {isMachinery ? 'Inspection Total + Appraisal Total' : draft.appraisalType === 'Calculation Valuation' ? 'CV Rate' : 'BV Rate'} + Rush Fee − PDF Discount + Consolidation Fee. {isMachinery && draft.reportFormat === 'Desktop' ? ' Selected OLV and FLV percentages are added to the subtotal.' : ''} Consolidation adds ${feeDefault(draft, 'consolidationFee') || '0.00'} when selected.</p>}
                     </fieldset>
                 ))}
             </ValidatedForm>

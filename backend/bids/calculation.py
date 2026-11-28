@@ -86,17 +86,32 @@ def calculate_total(bid):
     version = getattr(bid, 'calculationVersion', 'legacy')
     if version == 'manual-job':
         return bid.bidAmount
-    if version in ['rates-v1', 'tiers-v1']:
+    if version in ['rates-v1', 'tiers-v1', 'desktop-tiers-v1', 'flat-v1']:
         inspected = Decimal(bid.totalInspectedItems or 0)
         non_appraised = Decimal(bid.totalNonInspectedItems or 0)
         inspection = Decimal('0') if bid.reportFormat == 'Desktop' else (bid.inspectionRate or 0) * inspected
         appraisal = (bid.appraisalRate or 0) * inspected + (bid.nonAppraisalRate or 0) * non_appraised
-        if bid.calculationVersion == 'tiers-v1':
+        if bid.calculationVersion in ['tiers-v1', 'desktop-tiers-v1']:
             from .tier_rates import subtotals
             inspection, appraisal = subtotals(bid)
+        if version == 'flat-v1':
+            inspection = Decimal('0')
+            appraisal = bid.bidAmount or Decimal('0')
         terms = (bid.calculationRules or default_rules()).get(bid.appraisalType, [])
         consolidation = next((Decimal(term['multiplier']) for term in terms if term['field'] == 'consolidationFee'), Decimal('0'))
-        return (inspection + appraisal + (bid.rushFee or 0 if bid.rush else 0) - (bid.discount or 0 if bid.pdfOnly else 0) + (consolidation if bid.consolidationFee else Decimal('0'))).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+        total = inspection + appraisal + (bid.rushFee or 0 if bid.rush else 0) - (bid.discount or 0 if bid.pdfOnly else 0) + (consolidation if bid.consolidationFee else Decimal('0'))
+        if bid.appraisalType == TYPES[2] and bid.reportFormat == 'Desktop':
+            base = max(total, Decimal('0'))
+            for term in terms:
+                if term['field'] not in ['orderlyLiquidationValue', 'forcedLiquidationValue'] or term.get('mode') != 'percentage' or not getattr(bid, term['field'], 0):
+                    continue
+                condition = term.get('when', 'always')
+                if condition == 'rush' and not bid.rush or condition == 'pdfOnly' and not bid.pdfOnly:
+                    continue
+                if condition == 'notRush' and bid.rush or condition == 'notPdfOnly' and bid.pdfOnly:
+                    continue
+                total += (base * Decimal(term['multiplier']) / 100).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+        return total.quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
     rules = bid.calculationRules or default_rules()
     total = Decimal('0')
     percentages = []

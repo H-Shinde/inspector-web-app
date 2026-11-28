@@ -36,7 +36,11 @@ export default function Settings() {
     const { data, setData, loading, error, retry } = useBidSettings();
     const [rules, setRules] = useState(null);
     const [tables, setTables] = useState(tierTables);
+    const [valuationRates, setValuationRates] = useState({ cvRate: '0.00', bvRate: '0.00' });
     const [type, setType] = useState('Machinery & Equipment (M&E)');
+    const machinery = type === 'Machinery & Equipment (M&E)';
+    const rateKey = type === 'Calculation Valuation' ? 'cvRate' : 'bvRate';
+    const rateLabel = type === 'Calculation Valuation' ? 'CV Rate' : 'BV Rate';
     const [busy, setBusy] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
     const [restoreType, setRestoreType] = useState(null);
@@ -48,9 +52,10 @@ export default function Settings() {
     const saving = useRef(false);
     const [saveError, setSaveError] = useState('');
     const [notice, setNotice] = useState('');
-    useEffect(() => { if (data) { setRules(normalizeRules(data.rules)); setTables(data.tierRates || tierTables); } }, [data]);
+    useEffect(() => { if (data) { setRules(normalizeRules(data.rules)); setTables(data.tierRates || tierTables); setValuationRates(data.valuationRates || { cvRate: '0.00', bvRate: '0.00' }); } }, [data]);
     const fields = (data?.fields || [])
         .filter((entry) => !isHidden(entry))
+        .filter(({ field }) => machinery || ['completionDays', 'discount', 'rushDiscount', 'consolidationFee'].includes(field))
         .filter(({ field }) => type !== 'Machinery & Equipment (M&E)' || field !== 'additionalCharges')
         .map((entry) => ({ ...entry, label: displayLabel(entry.field, entry.label), checkbox: entry.checkbox || checkboxFields.includes(entry.field) }));
     const update = (field, changes) => {
@@ -67,7 +72,7 @@ export default function Settings() {
         event.preventDefault();
         if (saving.current) return;
         saving.current = true; setBusy(true); setSaveError(''); setNotice('');
-        try { const result = await saveBidSettings(rules, tables); setData(result); setNotice('Bid calculation settings saved.'); }
+        try { const result = await saveBidSettings(rules, tables, valuationRates); setData(result); setNotice('Bid calculation settings saved.'); }
         catch (error) { setSaveError(error.message); }
         finally { saving.current = false; setBusy(false); }
     };
@@ -81,6 +86,7 @@ export default function Settings() {
                 <button type="button" className="bid_form_cancel" onClick={closeRestore}>Cancel</button>
                 <button type="button" className="bid_form_save" onClick={() => {
                     setRules((previous) => ({ ...previous, [restoreType]: normalizeRules({ [restoreType]: data.defaults[restoreType] })[restoreType] }));
+                    if (restoreType !== 'Machinery & Equipment (M&E)') setValuationRates(previous => ({ ...previous, [restoreType === 'Calculation Valuation' ? 'cvRate' : 'bvRate']: '0.00' }));
                     setNotice(''); closeRestore();
                 }}>Restore Defaults</button>
             </div>
@@ -106,8 +112,9 @@ export default function Settings() {
                 <fieldset disabled={busy} className="settings_fields">
                     <label htmlFor="settings-type">Bid type</label>
                     <select id="settings-type" value={type} onChange={(event) => setType(event.target.value)}>{data.types.map((value) => <option key={value} value={value}>{appraisalTypeLabel(value)}</option>)}</select>
-                    <section className="tier_settings" aria-label="Tier rate tables">
+                    {machinery && <section className="tier_settings" aria-label="Tier rate tables">
                         <h2>Inspection and appraisal tier rates</h2>
+                        <p>Desktop M&amp;E uses the appraisal table for both appraised and non-appraised items, with each group using its own quantity bracket.</p>
                         <p>Dollar rates per item. Quantities 1–10 use column 10, 11–20 use column 20, and so on. Quantities above 50 use column 50. New bids use these rates and keep a copy of them.</p>
                         <div className="tier_settings_grid">{Object.entries(tableLabels).map(([key, title]) => <div className="tier_table_scroll" key={key}>
                             <table className="tier_settings_table"><caption>{title}</caption>
@@ -116,8 +123,9 @@ export default function Settings() {
                             </table>
                         </div>)}</div>
                         <button type="button" className="bid_form_cancel" onClick={() => { setTables(data.tierDefaults || tierTables); setNotice('Tier defaults restored. Click Save Settings to save.'); }}>Restore tier rate defaults</button>
-                    </section>
+                    </section>}
                     <div className="settings_rule_grid">
+                        {!machinery && <div className="settings_rule_card settings_rule_active"><h3>{rateLabel}</h3><div className="settings_rule_controls"><label htmlFor="valuation-default-rate">Default rate ($)<input id="valuation-default-rate" aria-label={rateLabel} type="number" min="0" max="1000000" step="0.01" required value={valuationRates[rateKey]} onChange={event => { setValuationRates({ ...valuationRates, [rateKey]: event.target.value }); setNotice(''); }} /></label></div></div>}
                         {fields.map(({ field, label }) => {
                             if (field === 'completionDays') return <div key={field} className="settings_rule_card settings_rule_active">
                                 <h3>{label}</h3>

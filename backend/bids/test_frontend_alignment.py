@@ -11,7 +11,7 @@ class FrontendAlignmentTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='alignment', email='admin@email.com')
         self.client.force_login(self.user)
-        self.values = dict(name='Contact', businessName='Example', totalInspectedItems=10, totalNonInspectedItems=2, inspectionRate='10', appraisalRate='20', nonAppraisalRate='3')
+        self.values = dict(bidAmount='306', name='Contact', businessName='Example', totalInspectedItems=10, totalNonInspectedItems=2, inspectionRate='10', appraisalRate='20', nonAppraisalRate='3')
 
     def create(self, **changes):
         response = self.client.post('/api/bids/', data=json.dumps({**self.values, **changes}), content_type='application/json')
@@ -19,13 +19,13 @@ class FrontendAlignmentTests(TestCase):
         return response.json()
 
     def test_server_selects_pricing_ignoring_client_override(self):
-        cases = [(TYPES[2], 'Onsite', 'tiers-v1', '870.00'), (TYPES[2], 'Desktop', 'rates-v1', '206.00'), (TYPES[0], '', 'rates-v1', '306.00'), (TYPES[1], '', 'rates-v1', '306.00')]
+        cases = [(TYPES[2], 'Onsite', 'tiers-v1', '606.00'), (TYPES[2], 'Desktop', 'desktop-tiers-v1', '108.00'), (TYPES[0], '', 'flat-v1', '306.00'), (TYPES[1], '', 'flat-v1', '306.00')]
         for kind, report, version, total in cases:
             with self.subTest(kind=kind, report=report):
                 bid = self.create(appraisalType=kind, reportFormat=report, tier=5, calculationVersion='legacy', calculationRules={}, tierRates={})
                 self.assertEqual(bid['calculationVersion'], version)
                 self.assertEqual(Decimal(bid['totalBid']), Decimal(total))
-                self.assertEqual(bid['tierRates'], default_tier_tables() if version == 'tiers-v1' else None)
+                self.assertEqual(bid['tierRates'], default_tier_tables() if version in ['tiers-v1', 'desktop-tiers-v1'] else None)
 
     def test_defaults_and_explicit_values_survive_edits(self):
         bid = self.create(appraisalType=TYPES[0])
@@ -54,7 +54,7 @@ class FrontendAlignmentTests(TestCase):
         manual = self.create(appraisalType=TYPES[0])
         self.assertFalse(any(t['field'] == 'completionDays' for t in manual['calculationRules'][TYPES[0]]))
         new = self.create(appraisalType=TYPES[2], reportFormat='Onsite')
-        self.assertEqual(Decimal(new['totalBid']), Decimal('1331.00'))
+        self.assertEqual(Decimal(new['totalBid']), Decimal('1098.00'))
         old = self.client.get(f"/api/bids/{original['id']}/").json()
         self.assertEqual(old['totalBid'], original['totalBid'])
         self.assertEqual(old['tierRates'], original['tierRates'])
@@ -75,16 +75,16 @@ class FrontendAlignmentTests(TestCase):
         bid = self.create(appraisalType=TYPES[2], reportFormat='Onsite', tier=5)
         response = self.client.patch(f"/api/bids/{bid['id']}/", data=json.dumps({'reportFormat': 'Desktop', 'appraisalRate': '20'}), content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(response.json()['calculationVersion'], 'rates-v1')
-        self.assertEqual(response.json()['totalBid'], '206.00')
-        self.assertIsNone(response.json()['tierRates'])
-        response = self.client.patch(f"/api/bids/{bid['id']}/", data=json.dumps({'reportFormat': 'Onsite', 'tier': 5}), content_type='application/json')
+        self.assertEqual(response.json()['calculationVersion'], 'desktop-tiers-v1')
+        self.assertEqual(response.json()['totalBid'], '108.00')
+        self.assertEqual(response.json()['tierRates'], default_tier_tables())
+        response = self.client.patch(f"/api/bids/{bid['id']}/", data=json.dumps({'reportFormat': 'Onsite', 'tier': 5, 'nonAppraisalRate': '3'}), content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()['calculationVersion'], 'tiers-v1')
-        self.assertEqual(response.json()['totalBid'], '870.00')
+        self.assertEqual(response.json()['totalBid'], '606.00')
 
     def test_conditional_fees_match_frontend_for_both_pricing_modes(self):
-        for report, expected in [('Onsite', '791.00'), ('Desktop', '331.00')]:
+        for report, expected in [('Onsite', '283.00'), ('Desktop', '185.00')]:
             bid = self.create(appraisalType=TYPES[2], reportFormat=report, rush=True, rushFee='100', pdfOnly=True, discount='75', consolidationFee=True)
             self.assertEqual(bid['totalBid'], expected)
 
@@ -106,3 +106,102 @@ class FrontendAlignmentTests(TestCase):
     def test_contact_name_is_optional_as_in_admin_form(self):
         bid = self.create(appraisalType=TYPES[0], name='')
         self.assertEqual(bid['name'], '')
+
+
+    def test_desktop_uses_settings_appraisal_tier_for_both_quantity_groups(self):
+        tables = default_tier_tables()
+        tables['appraisal'][1][1] = '12.25'
+        tables['appraisal'][1][2] = '7.50'
+        settings = BidSettings.objects.create(owner=self.user, tierRates=tables)
+        bid = self.create(appraisalType=TYPES[2], reportFormat='Desktop', tier=2, totalInspectedItems=11, totalNonInspectedItems=21, appraisalRate='999', nonAppraisalRate='999')
+        self.assertEqual(bid['appraisalRate'], '12.25')
+        self.assertEqual(bid['nonAppraisalRate'], '7.50')
+        self.assertEqual(bid['totalAppraisal'], '292.25')
+        self.assertEqual(bid['totalBid'], '292.25')
+        self.assertEqual(Decimal(bid['total']), Decimal('0.00'))
+        tables['appraisal'][1][1] = '99.00'
+        settings.tierRates = tables; settings.save()
+        response = self.client.patch(f"/api/bids/{bid['id']}/", data=json.dumps({'totalInspectedItems': 12}), content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['appraisalRate'], '12.25')
+        self.assertEqual(response.json()['totalBid'], '304.50')
+
+
+    def test_screenshot_tables_map_to_the_correct_saved_bid_fields(self):
+        for tier in range(1, 6):
+            onsite = self.create(appraisalType=TYPES[2], reportFormat='Onsite', tier=tier, totalInspectedItems=11, totalNonInspectedItems=21, nonAppraisalRate='7')
+            self.assertEqual(Decimal(onsite['inspectionRate']), Decimal(tier * 10 + 1))
+            self.assertEqual(Decimal(onsite['nonAppraisedInspectionRate']), Decimal(tier + 2))
+            self.assertEqual(Decimal(onsite['appraisalRate']), Decimal(tier + 5))
+            self.assertEqual(Decimal(onsite['total']), Decimal((tier * 10 + 1) * 11 + (tier + 2) * 21))
+            desktop = self.create(appraisalType=TYPES[2], reportFormat='Desktop', tier=tier, totalInspectedItems=11, totalNonInspectedItems=21)
+            self.assertEqual(Decimal(desktop['appraisalRate']), Decimal(tier + 5))
+            self.assertEqual(Decimal(desktop['nonAppraisalRate']), Decimal(tier + 6))
+            self.assertEqual(Decimal(desktop['totalAppraisal']), Decimal((tier + 5) * 11 + (tier + 6) * 21))
+            self.assertEqual(Decimal(desktop['total']), Decimal('0'))
+
+
+    def test_onsite_inspection_and_appraisal_tiers_are_independent(self):
+        bid = self.create(appraisalType=TYPES[2], reportFormat='Onsite', totalInspectedItems=11, totalNonInspectedItems=21, inspectionTier=2, appraisalTier=4, nonAppraisalRate='3')
+        self.assertEqual(bid['inspectionTier'], 2)
+        self.assertEqual(bid['appraisalTier'], 4)
+        self.assertEqual(bid['inspectionRate'], '21.00')
+        self.assertEqual(bid['nonAppraisedInspectionRate'], '4.00')
+        self.assertEqual(bid['appraisalRate'], '9.00')
+        self.assertEqual(bid['total'], '315.00')
+        self.assertEqual(bid['totalAppraisal'], '162.00')
+        response = self.client.patch(f"/api/bids/{bid['id']}/", data=json.dumps({'inspectionTier': 5}), content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        changed = response.json()
+        self.assertEqual(changed['total'], '708.00')
+        self.assertEqual(changed['totalAppraisal'], '162.00')
+        self.assertEqual(changed['appraisalTier'], 4)
+        response = self.client.patch(f"/api/bids/{bid['id']}/", data=json.dumps({'appraisalTier': 1}), content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        changed = response.json()
+        self.assertEqual(changed['total'], '708.00')
+        self.assertEqual(changed['totalAppraisal'], '129.00')
+        self.assertEqual(changed['inspectionTier'], 5)
+        for field in ['inspectionTier', 'appraisalTier']:
+            for invalid in [0, 6, '1.5']:
+                result = self.client.patch(f"/api/bids/{bid['id']}/", data=json.dumps({field: invalid}), content_type='application/json')
+                self.assertEqual(result.status_code, 400)
+
+
+    def test_desktop_olv_and_flv_change_price_using_saved_percentages(self):
+        for selected, expected in [({}, '50.00'), ({'orderlyLiquidationValue': True}, '52.50'), ({'forcedLiquidationValue': True}, '51.00'), ({'orderlyLiquidationValue': True, 'forcedLiquidationValue': True}, '53.50')]:
+            bid = self.create(appraisalType=TYPES[2], reportFormat='Desktop', totalInspectedItems=10, totalNonInspectedItems=0, **selected)
+            self.assertEqual(bid['totalBid'], expected)
+        rules = default_rules()
+        for term in rules[TYPES[2]]:
+            if term['field'] == 'orderlyLiquidationValue': term['multiplier'] = '7.25'
+            if term['field'] == 'forcedLiquidationValue': term['multiplier'] = '3.50'
+        BidSettings.objects.update_or_create(owner=self.user, defaults={'rules': rules})
+        bid = self.create(appraisalType=TYPES[2], reportFormat='Desktop', totalInspectedItems=1, totalNonInspectedItems=0, orderlyLiquidationValue=True, forcedLiquidationValue=True)
+        self.assertEqual(bid['totalBid'], '5.54')
+        response = self.client.patch(f"/api/bids/{bid['id']}/", data=json.dumps({'orderlyLiquidationValue': False}), content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['totalBid'], '5.18')
+
+
+    def test_cv_bv_use_only_appraisal_fee_and_pricing_adjustments(self):
+        for kind in TYPES[:2]:
+            bid = self.create(appraisalType=kind, bidAmount='1000', rush=True, rushFee='100', pdfOnly=True, discount='25', orderlyLiquidationValue=True, forcedLiquidationValue=True, totalInspectedItems=50, totalNonInspectedItems=40, inspectionRate='999', appraisalRate='999')
+            self.assertEqual(bid['calculationVersion'], 'flat-v1')
+            self.assertEqual(bid['totalBid'], '1075.00')
+            self.assertEqual(Decimal(bid['total']), Decimal('0'))
+
+
+    def test_cv_bv_default_rates_round_trip_and_feed_new_bids(self):
+        response = self.client.put('/api/bid-settings/', data=json.dumps({'rules': default_rules(), 'valuationRates': {'cvRate': '425.50', 'bvRate': '850.00'}}), content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['valuationRates'], {'cvRate': '425.50', 'bvRate': '850.00'})
+        self.assertEqual(self.client.get('/api/bid-settings/').json()['valuationRates'], response.json()['valuationRates'])
+        for kind, expected in [(TYPES[0], '850.00'), (TYPES[1], '425.50')]:
+            bid = self.create(appraisalType=kind, bidAmount='')
+            self.assertEqual(bid['bidAmount'], expected)
+            self.assertEqual(bid['totalBid'], expected)
+            custom = self.create(appraisalType=kind, bidAmount='900.00')
+            self.assertEqual(custom['totalBid'], '900.00')
+        response = self.client.put('/api/bid-settings/', data=json.dumps({'rules': default_rules(), 'valuationRates': {'cvRate': '-1', 'bvRate': '850'}}), content_type='application/json')
+        self.assertEqual(response.status_code, 400)

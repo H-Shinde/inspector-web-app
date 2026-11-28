@@ -36,14 +36,23 @@ export function calculationTerms(draft) {
     return rules[draft.appraisalType || calculationTypes[0]] || [];
 }
 export function calculateConfiguredTotal(draft) {
-    if (['rates-v1', 'tiers-v1'].includes(draft.calculationVersion)) {
+    if (['rates-v1', 'tiers-v1', 'desktop-tiers-v1', 'flat-v1'].includes(draft.calculationVersion)) {
         const count = BigInt(Math.max(0, Math.trunc(Number(draft.totalInspectedItems) || 0)));
         const other = BigInt(Math.max(0, Math.trunc(Number(draft.totalNonInspectedItems) || 0)));
-        const subtotals = draft.calculationVersion === 'tiers-v1' ? tierSubtotals(draft) : null;
-        const inspection = subtotals ? cents(subtotals.total.toFixed(2)) : draft.reportFormat === 'Desktop' ? 0n : cents(draft.inspectionRate) * count;
-        const appraisal = subtotals ? cents(subtotals.totalAppraisal.toFixed(2)) : cents(draft.appraisalRate) * count + cents(draft.nonAppraisalRate) * other;
+        const subtotals = ['tiers-v1', 'desktop-tiers-v1'].includes(draft.calculationVersion) ? tierSubtotals(draft) : null;
+        const inspection = draft.calculationVersion === 'flat-v1' ? 0n : subtotals ? cents(subtotals.total.toFixed(2)) : draft.reportFormat === 'Desktop' ? 0n : cents(draft.inspectionRate) * count;
+        const appraisal = draft.calculationVersion === 'flat-v1' ? cents(draft.bidAmount) : subtotals ? cents(subtotals.totalAppraisal.toFixed(2)) : cents(draft.appraisalRate) * count + cents(draft.nonAppraisalRate) * other;
         const consolidation = calculationTerms(draft).find((term) => term.field === 'consolidationFee');
-        const amount = inspection + appraisal + (draft.rush ? cents(draft.rushFee) : 0n) - (draft.pdfOnly ? cents(draft.discount) : 0n) + (draft.consolidationFee && consolidation ? cents(consolidation.multiplier) : 0n);
+        let amount = inspection + appraisal + (draft.rush ? cents(draft.rushFee) : 0n) - (draft.pdfOnly ? cents(draft.discount) : 0n) + (draft.consolidationFee && consolidation ? cents(consolidation.multiplier) : 0n);
+        if (draft.appraisalType === calculationTypes[2] && draft.reportFormat === 'Desktop') {
+            const base = amount > 0n ? amount : 0n;
+            for (const term of calculationTerms(draft)) {
+                if (!['orderlyLiquidationValue', 'forcedLiquidationValue'].includes(term.field) || term.mode !== 'percentage' || !Number(draft[term.field])) continue;
+                if (term.when === 'rush' && !draft.rush || term.when === 'pdfOnly' && !draft.pdfOnly) continue;
+                if (term.when === 'notRush' && draft.rush || term.when === 'notPdfOnly' && draft.pdfOnly) continue;
+                amount += (base * cents(term.multiplier) + 5000n) / 10000n;
+            }
+        }
         const absolute = amount < 0n ? -amount : amount;
         return `${amount < 0n ? '-' : ''}${absolute / 100n}.${String(absolute % 100n).padStart(2, '0')}`;
     }

@@ -1,22 +1,13 @@
 from decimal import Decimal, InvalidOperation
 
-APPRAISED_INSPECTION = [
-    ['32.50', '27.50', '25', '22.50', '20'],
-    ['35', '30', '27.50', '25', '22.50'],
-    ['37.50', '32.50', '30', '27.50', '25'],
-    ['40', '35', '32.50', '30', '27.50'],
-    ['42.50', '37.50', '35', '32.50', '30'],
-]
-NON_APPRAISED_INSPECTION = [
-    ['5', '4', '3', '2', '1'], ['6', '5', '4', '3', '2'],
-    ['6.50', '5.50', '4.50', '3.50', '2.50'],
-    ['7', '6.50', '5.50', '4.50', '3.50'], ['7', '6.50', '5.50', '4.50', '3.50'],
-]
-APPRAISAL = [
-    ['32.50', '30', '28', '26', '24'], ['35', '33', '31', '28', '26'],
-    ['37.50', '36', '34', '30', '28'], ['40', '37', '36', '32.50', '30'],
-    ['42.50', '40', '37', '35', '33'],
-]
+import json
+from pathlib import Path
+
+# The frontend imports this same file, keeping all 75 default cells identical.
+_DEFAULT_TABLES = json.loads(Path(__file__).with_name('tier_rate_defaults.json').read_text())
+APPRAISED_INSPECTION = _DEFAULT_TABLES['inspection']
+NON_APPRAISED_INSPECTION = _DEFAULT_TABLES['nonAppraisedInspection']
+APPRAISAL = _DEFAULT_TABLES['appraisal']
 
 
 def default_appraisal_tiers():
@@ -27,15 +18,24 @@ def rate(table, tier, count):
     return Decimal(table[tier - 1][min(max((count - 1) // 10, 0), 4)])
 
 
+def selected_tiers(bid):
+    if bid.reportFormat == 'Desktop':
+        return bid.tier, bid.tier
+    return (getattr(bid, 'inspectionTier', None) or bid.tier,
+            getattr(bid, 'appraisalTier', None) or bid.tier)
+
+
 def subtotals(bid):
     tables = getattr(bid, 'tierRates', None) or default_tier_tables()
     appraised = bid.totalInspectedItems or 0
     non_appraised = bid.totalNonInspectedItems or 0
+    inspection_tier, appraisal_tier = selected_tiers(bid)
     inspection = Decimal('0') if bid.reportFormat == 'Desktop' else (
-        rate(tables['inspection'], bid.tier, appraised) * appraised
-        + rate(tables['nonAppraisedInspection'], bid.tier, non_appraised) * non_appraised
+        rate(tables['inspection'], inspection_tier, appraised) * appraised
+        + rate(tables['nonAppraisedInspection'], inspection_tier, non_appraised) * non_appraised
     )
-    appraisal = rate(tables['appraisal'], bid.tier, appraised) * appraised + (bid.nonAppraisalRate or 0) * non_appraised
+    non_appraisal_rate = rate(tables['appraisal'], appraisal_tier, non_appraised) if bid.reportFormat == 'Desktop' else (bid.nonAppraisalRate or 0)
+    appraisal = rate(tables['appraisal'], appraisal_tier, appraised) * appraised + non_appraisal_rate * non_appraised
     return inspection, appraisal
 
 

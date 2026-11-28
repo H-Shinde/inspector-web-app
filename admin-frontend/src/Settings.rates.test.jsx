@@ -1,0 +1,24 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import Settings from './Settings';
+import { defaultCalculationRules, calculationTypes } from './bidCalculation';
+import { tierTables } from './tierRates';
+import { getBidSettings, saveBidSettings } from './bidSettingsApi';
+jest.mock('./bidSettingsApi', () => ({ getBidSettings: jest.fn(), saveBidSettings: jest.fn() }));
+const data = { rules: defaultCalculationRules, defaults: defaultCalculationRules, types: calculationTypes, tierRates: tierTables, valuationRates: { cvRate: '425.50', bvRate: '850.00' }, fields: [{ field: 'orderlyLiquidationValue', label: 'OLV' }, { field: 'discount', label: 'PDF discount' }, { field: 'rushDiscount', label: 'Rush surcharge' }, { field: 'additionalCharges', label: 'Additional charges' }] };
+beforeEach(() => { jest.clearAllMocks(); getBidSettings.mockResolvedValue(data); saveBidSettings.mockImplementation(async (rules, tables, valuationRates) => ({ ...data, rules, tierRates: tables, valuationRates })); });
+test('CV and BV show their own rate and hide unused tier and valuation controls', async () => {
+    render(<Settings />);
+    await screen.findByLabelText('Bid type');
+    expect(screen.getByRole('region', { name: 'Tier rate tables' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Bid type'), { target: { value: calculationTypes[0] } });
+    expect(screen.getByLabelText('BV Rate')).toHaveValue(850);
+    expect(screen.queryByRole('region', { name: 'Tier rate tables' })).not.toBeInTheDocument();
+    expect(screen.queryByText('OLV')).not.toBeInTheDocument();
+    expect(screen.queryByText('Additional charges')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('BV Rate'), { target: { value: '950' } });
+    fireEvent.change(screen.getByLabelText('Bid type'), { target: { value: calculationTypes[1] } });
+    expect(screen.getByLabelText('CV Rate')).toHaveValue(425.5);
+    fireEvent.change(screen.getByLabelText('CV Rate'), { target: { value: '500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
+    await waitFor(() => expect(saveBidSettings).toHaveBeenCalledWith(expect.anything(), expect.anything(), { bvRate: '950', cvRate: '500' }));
+});

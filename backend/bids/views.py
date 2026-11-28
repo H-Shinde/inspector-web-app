@@ -19,6 +19,12 @@ def serialize_bid(bid, include_job=True):
         if field.name not in ["owner", "inspector", "agreement"]
     }
 
+    if bid.calculationVersion in ['tiers-v1', 'desktop-tiers-v1']:
+        from .tier_rates import rate, default_tier_tables, selected_tiers
+        tables = bid.tierRates or default_tier_tables()
+        inspection_tier, _ = selected_tiers(bid)
+        result['nonAppraisedInspectionRate'] = '0.00' if bid.reportFormat == 'Desktop' else format(rate(tables['nonAppraisedInspection'], inspection_tier, bid.totalNonInspectedItems or 0), '.2f')
+
     result.update({
         "referenceNumber": bid.referenceNumber,
         "jobId": getattr(getattr(bid, "job", None), "pk", None) if include_job else None,

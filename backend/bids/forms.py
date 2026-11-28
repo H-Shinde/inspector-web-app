@@ -14,21 +14,30 @@ class BidForm(forms.ModelForm):
             return
         bid = self.instance
         routing_changed = self.original_pricing_type != (bid.appraisalType, bid.reportFormat)
-        if bid._state.adding or (routing_changed and bid.calculationVersion in ['tiers-v1', 'rates-v1']):
-            bid.calculationVersion = 'tiers-v1' if bid.appraisalType == 'Machinery & Equipment (M&E)' and bid.reportFormat == 'Onsite' else 'rates-v1'
-            if bid.calculationVersion != 'tiers-v1':
+        if bid._state.adding or (routing_changed and bid.calculationVersion in ['tiers-v1', 'rates-v1', 'desktop-tiers-v1', 'flat-v1']) or (bid.appraisalType == 'Machinery & Equipment (M&E)' and bid.reportFormat == 'Desktop' and bid.calculationVersion == 'rates-v1'):
+            bid.calculationVersion = ('desktop-tiers-v1' if bid.reportFormat == 'Desktop' else 'tiers-v1') if bid.appraisalType == 'Machinery & Equipment (M&E)' else 'flat-v1'
+            if bid.calculationVersion not in ['tiers-v1', 'desktop-tiers-v1']:
                 bid.tier = 1
                 bid.tierRates = None
-        if self.instance.calculationVersion == 'tiers-v1':
-            from .tier_rates import subtotals, rate, default_tier_tables
+        if self.instance.calculationVersion in ['tiers-v1', 'desktop-tiers-v1']:
+            from .tier_rates import subtotals, rate, default_tier_tables, selected_tiers
             bid = self.instance
             if bid._state.adding or not bid.tierRates:
                 saved = BidSettings.objects.filter(owner=self.user).first()
                 bid.tierRates = saved.tierRates if saved else default_tier_tables()
             tables = bid.tierRates or default_tier_tables()
-            bid.inspectionRate = rate(tables['inspection'], bid.tier, bid.totalInspectedItems or 0)
-            bid.appraisalRate = rate(tables['appraisal'], bid.tier, bid.totalInspectedItems or 0)
+            if bid.reportFormat == 'Onsite':
+                bid.inspectionTier = bid.inspectionTier or bid.tier
+                bid.appraisalTier = bid.appraisalTier or bid.tier
+            inspection_tier, appraisal_tier = selected_tiers(bid)
+            bid.inspectionRate = Decimal('0') if bid.reportFormat == 'Desktop' else rate(tables['inspection'], inspection_tier, bid.totalInspectedItems or 0)
+            bid.appraisalRate = rate(tables['appraisal'], appraisal_tier, bid.totalInspectedItems or 0)
+            if bid.reportFormat == 'Desktop':
+                bid.nonAppraisalRate = rate(tables['appraisal'], appraisal_tier, bid.totalNonInspectedItems or 0)
             bid.total, bid.totalAppraisal = subtotals(bid)
+        elif self.instance.calculationVersion == 'flat-v1':
+            bid.total = Decimal('0')
+            bid.totalAppraisal = bid.bidAmount or Decimal('0')
         elif self.instance.calculationVersion == 'rates-v1':
             bid = self.instance
             bid.total = Decimal('0') if bid.reportFormat == 'Desktop' else bid.inspectionRate * (bid.totalInspectedItems or 0)
@@ -49,6 +58,10 @@ class BidForm(forms.ModelForm):
             data = args[0].copy()
             instance = kwargs.get('instance')
             if instance is None or instance._state.adding:
+                if data.get('bidAmount') in [None, ''] and data.get('appraisalType') in ['Business Valuation (BV)', 'Calculation Valuation']:
+                    saved_rates = BidSettings.objects.filter(owner=user).first()
+                    if saved_rates:
+                        data['bidAmount'] = saved_rates.bvRate if data['appraisalType'] == 'Business Valuation (BV)' else saved_rates.cvRate
                 if data.get('completionDays') in [None, '']:
                     data['completionDays'] = 5
                 if data.get('date') in [None, '']:

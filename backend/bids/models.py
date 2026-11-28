@@ -31,6 +31,10 @@ class InspectorNumberSequence(models.Model):
 
 class Inspector(models.Model):
     inspectorNumber = models.PositiveIntegerField(unique=True, editable=False)
+    termsAcceptedAt = models.DateTimeField(null=True, blank=True, editable=False)
+    termsVersion = models.CharField(max_length=64, blank=True, editable=False)
+    termsAcceptedName = models.CharField(max_length=200, blank=True, editable=False)
+    termsAcceptedEmail = models.EmailField(blank=True, editable=False)
 
     def save(self, *args, **kwargs):
         if self.inspectorNumber is None:
@@ -128,6 +132,8 @@ class Bid(models.Model):
     rush = models.BooleanField(default=False)
     consolidationFee = models.BooleanField(default=False)
     tier = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1), MaxValueValidator(5)])
+    inspectionTier = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)])
+    appraisalTier = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(5)])
     calculationVersion = models.CharField(max_length=20, default='legacy', editable=False)
     inspectionRate = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(Decimal('0'))])
     appraisalRate = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(Decimal('0'))])
@@ -186,6 +192,8 @@ class Bid(models.Model):
         return f"{self.referenceNumber} — {self.businessName}"
 
 class BidSettings(models.Model):
+    cvRate = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(Decimal('0'))])
+    bvRate = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(Decimal('0'))])
     owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     rules = models.JSONField(default=default_rules)
     tierRates = models.JSONField(default=default_tier_tables)
