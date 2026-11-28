@@ -18,7 +18,7 @@ import { updateInspector } from './inspectorApi';
 
 DataTable.use(DT);
 
-const fields = [['id', '# ID'], ['name', 'Name'], ['cityStateZip', 'Location'], ['status', 'Status']];
+const fields = [['inspectorNumber', '# ID'], ['name', 'Name'], ['cityStateZip', 'Location'], ['status', 'Status']];
 const columns = [
     ...fields.map(([data, title]) => ({ data, title, visible: data !== 'id', searchable: data !== 'id', defaultContent: '', render: DT.render.text() })),
     { data: 'rating', title: 'Rating', defaultContent: 0, type: 'num', render: (value, type) => {

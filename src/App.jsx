@@ -57,12 +57,13 @@ function AppContent() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [inspectorId, setInspectorId] = useState(null);
+  const [inspectorNumber, setInspectorNumber] = useState(null);
   const [validatedInvite, setValidatedInvite] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [jobError, setJobError] = useState('');
   const loadJobs = async () => {
     const data = await inspectorRequest('/api/inspector/jobs/');
-    setJobs(data.jobs.map(inspectorJob)); setInspectorId(data.inspectorId); setName(data.name); setEmail(data.email || ''); setJobError('');
+    setJobs(data.jobs.map(inspectorJob)); setInspectorId(data.inspectorId); setInspectorNumber(data.inspectorNumber); setName(data.name); setEmail(data.email || ''); setJobError('');
   };
   useUpdatesRefresh('profile', () => { void loadJobs().catch((error) => setJobError(error.message)); });
   const restoreSession = async () => {
@@ -191,7 +192,7 @@ function AppContent() {
           if (!response.ok) throw new Error(result.error || 'Unable to register.');
           setName(fullName);
           setEmail(result.email);
-          setInspectorId(result.inspectorId);
+          setInspectorId(result.inspectorId); setInspectorNumber(result.inspectorNumber);
           if (result.status === 'Inactive') { window.alert('Registration complete. Your account is inactive. Contact your administrator to activate it.'); setStep('login'); return; }
           window.history.replaceState(null, '', window.location.pathname);
           await inspectorRequest('/api/auth/inspector-login/', { email: result.email, password });
@@ -208,7 +209,7 @@ function AppContent() {
       <Welcome
         logoSrc={logo}
         name={name}
-        inspectorId={inspectorId}
+        inspectorId={inspectorNumber}
         onContinue={() => { setTab("jobs"); setStep("dashboard"); }}
       />
     );
@@ -331,11 +332,11 @@ function AppContent() {
         error={messageError}
         hasEarlier={hasEarlierMessages}
         onLoadEarlier={loadEarlierMessages}
-        onSend={async (text, files = [], clientId) => {
+        onSend={async (text, files = [], clientId, onUploadProgress) => {
           const values = new FormData();
           values.append('text', text); values.append('clientId', clientId);
           files.forEach((file) => values.append('files', file));
-          const sent = await inspectorRequest('/api/inspector/messages/', values);
+          const sent = await inspectorRequest('/api/inspector/messages/', values, onUploadProgress);
           setMessages((current) => [...new Map([...current, sent].map((message) => [message.id, message])).values()].sort((a, b) => a.id - b.id));
         }}
       />
@@ -350,7 +351,7 @@ function AppContent() {
         onTab={setTab}
         name={name}
         email={email}
-        inspectorId={inspectorId}
+        inspectorId={inspectorNumber}
         jobs={jobs}
         onLogout={logout}
       />

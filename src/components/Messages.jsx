@@ -69,12 +69,12 @@ const css = `
 .ms__attach:active { transform: scale(.9); }
 .ms__attach:focus-visible { outline: 3px solid rgba(0,85,129,.35); outline-offset: 2px; }
 .ms__prev { display: flex; gap: 8px; padding: 0 4px 10px; overflow-x: auto; }
-.ms__thumb { position: relative; flex: none; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: #e9eef3;
+.ms__thumb { position: relative; flex: none; width: 96px; height: 96px; border-radius: 12px; overflow: hidden; background: #e9eef3;
   border: 1px solid var(--line); animation: ms-in 220ms cubic-bezier(.2,.8,.2,1) both; }
 .ms__thumb img, .ms__thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ms__play { position: absolute; left: 5px; bottom: 5px; width: 18px; height: 18px; border-radius: 50%; background: rgba(15,23,42,.65); color: #fff; display: flex; align-items: center; justify-content: center; }
-.ms__x { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; appearance: none; border: 0; border-radius: 50%; padding: 0;
-  background: rgba(15,23,42,.7); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.ms__x { position: absolute; bottom: 0; left: 0; width: 100%; height: 28px; gap: 4px; font-size: 11px; font-weight: 600; appearance: none; border: 0; border-radius: 0; padding: 0;
+  background: rgba(15,23,42,.85); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .ms__x:focus-visible { outline: 2px solid #fff; }
 .ms__media { display: grid; gap: 3px; grid-template-columns: repeat(2, 1fr); width: min(260px, 68vw); margin-bottom: 3px; }
 .ms__media--1 { grid-template-columns: 1fr; }
@@ -82,6 +82,13 @@ const css = `
 .ms__media--1 .ms__m { aspect-ratio: 4 / 3; }
 .ms__m img, .ms__m video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ms__m--vid { cursor: default; }
+.ms__loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; background: #e9eef3; color: #375166; font: 500 12px var(--font-family-ui); }
+.ms__loading::before { content: ''; width: 16px; height: 16px; border: 2px solid #b9cbd7; border-top-color: #005581; border-radius: 50%; animation: ms-spin .8s linear infinite; }
+.ms__loading--error::before { display: none; }
+.ms__upload { width: 100%; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.ms__upload progress { display: block; width: 100%; height: 5px; accent-color: #005581; margin-top: 4px; }
+@keyframes ms-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ms__loading::before { animation: none; } }
 .ms__row--wait .ms__media { opacity: .65; }
 .ms__err { margin: 0 14px 8px; font-size: 12px; color: var(--danger); }
 .ms__lb { position: fixed; inset: 0; z-index: 10; background: rgba(8,12,20,.92); display: flex; align-items: center; justify-content: center;
@@ -98,6 +105,23 @@ const Svg = ({ children, size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
        strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
 );
+
+function AttachmentMedia({ attachment, onView }) {
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const video = attachment.type === 'video';
+  const media = video
+    ? <video key={attempt} src={attachment.url} controls playsInline preload="metadata" onLoadedMetadata={() => setLoading(false)} onError={() => { setLoading(false); setFailed(true); }} />
+    : <img key={attempt} src={attachment.url} alt={attachment.name || 'Attached image'} loading="lazy" decoding="async" onLoad={() => setLoading(false)} onError={() => { setLoading(false); setFailed(true); }} />;
+  const status = (loading || failed) && <span className={`ms__loading${failed ? ' ms__loading--error' : ''}`} role="status">{failed ? 'Could not load. Tap to retry.' : 'Loading attachment...'}</span>;
+  const click = () => {
+    if (failed) { setFailed(false); setLoading(true); setAttempt(value => value + 1); }
+    else if (!loading && !video) onView(attachment);
+  };
+  return video ? <div className="ms__m ms__m--vid">{media}{failed ? <button className="ms__loading ms__loading--error" onClick={click}>Could not load. Retry</button> : status}</div>
+    : <button type="button" className="ms__m" onClick={click} aria-label={`View ${attachment.name || 'image'}`}>{media}{status}</button>;
+}
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const dayKey = (d) => d.toDateString();
@@ -129,7 +153,7 @@ export default function Messages({
 
   const all = [
     ...messages.map((m) => ({ ...m, wait: false })),
-    ...pending.filter((p) => !messages.some((message) => message.clientId === p.id)).map((p) => ({ id: p.id, from: "inspector", text: p.text, attachments: p.attachments, createdAt: p.createdAt, wait: !p.failed, failed: p.failed })),
+    ...pending.filter((p) => !messages.some((message) => message.clientId === p.id)).map((p) => ({ id: p.id, from: "inspector", text: p.text, attachments: p.attachments, createdAt: p.createdAt, wait: !p.failed, failed: p.failed, progress: p.progress })),
   ];
 
   // keep the newest message in view
@@ -147,7 +171,9 @@ export default function Messages({
 
   async function deliver(item) {
     try {
-      await onSend(item.text, item.files.map((f) => f.file), item.id);
+      await onSend(item.text, item.files.map((f) => f.file), item.id, progress => {
+        setPending(ps => ps.map(p => p.id === item.id ? { ...p, progress } : p));
+      });
       setPending((ps) => ps.filter((p) => p.id !== item.id));
       item.files.forEach((f) => URL.revokeObjectURL(f.url));
     } catch {
@@ -159,7 +185,7 @@ export default function Messages({
     const text = draft.trim();
     if ((!text && !files.length) || text.length > MAX) return;
     const item = {
-      id: crypto.randomUUID(), text, files, createdAt: new Date().toISOString(), failed: false,
+      id: crypto.randomUUID(), text, files, createdAt: new Date().toISOString(), failed: false, progress: 0,
       attachments: files.map((f) => ({ id: f.id, type: f.type, url: f.url, name: f.file.name })),
     };
     setPending((ps) => [...ps, item]);
@@ -172,7 +198,7 @@ export default function Messages({
   function retry(id) {
     const item = pending.find((p) => p.id === id);
     if (!item) return;
-    setPending((ps) => ps.map((p) => (p.id === id ? { ...p, failed: false } : p)));
+    setPending((ps) => ps.map((p) => (p.id === id ? { ...p, failed: false, progress: 0 } : p)));
     deliver(item);
   }
 
@@ -236,12 +262,13 @@ export default function Messages({
       userName={userName}
       footer={
         <>
+          {files.length > 0 && <p className="ms__meta">{files.length} attachment{files.length === 1 ? "" : "s"} selected. Remove any before sending.</p>}
           {files.length > 0 && (
             <div className="ms__prev" aria-label="Attachments to send">
               {files.map((f) => (
                 <div className="ms__thumb" key={f.id}>
                   {f.type === "image" ? <img src={f.url} alt={f.file.name} /> : <><video src={`${f.url}#t=0.1`} muted playsInline preload="metadata" /><span className="ms__play"><Svg size={10}><path d="m8 5 11 7-11 7z" fill="currentColor" /></Svg></span></>}
-                  <button type="button" className="ms__x" onClick={() => removeFile(f.id)} aria-label={`Remove ${f.file.name}`}><Svg size={12}><path d="M6 6l12 12M18 6 6 18" /></Svg></button>
+                  <button type="button" className="ms__x" onClick={() => removeFile(f.id)} aria-label={`Remove ${f.file.name}`}>Remove <Svg size={12}><path d="M6 6l12 12M18 6 6 18" /></Svg></button>
                 </div>
               ))}
             </div>
@@ -288,17 +315,12 @@ export default function Messages({
               <li className={`ms__row ms__row--${m.from === "admin" ? "admin" : "me"} ${end ? "ms__row--end" : ""} ${m.wait ? "ms__row--wait" : ""}`}>
                 {m.attachments?.length > 0 && (
                   <div className={`ms__media ms__media--${Math.min(m.attachments.length, 2)}`}>
-                    {m.attachments.map((a) =>
-                      a.type === "video" ? (
-                        <div className="ms__m ms__m--vid" key={a.id}><video src={a.url} controls playsInline preload="metadata" /></div>
-                      ) : (
-                        <button type="button" className="ms__m" key={a.id} onClick={() => setViewer(a)} aria-label={`View ${a.name || "image"}`}>
-                          <img src={a.url} alt={a.name || "Attached image"} loading="lazy" />
-                        </button>
-                      )
-                    )}
+                    {m.attachments.map(a => <AttachmentMedia key={a.id} attachment={a} onView={setViewer} />)}
                   </div>
                 )}
+                {m.wait && <div className="ms__upload" role="status">{m.attachments?.length ? (m.progress >= 100 ? 'Upload complete. Sending message...' : `Uploading attachments: ${m.progress || 0}%`) : 'Sending message...'}
+                  {!!m.attachments?.length && <progress value={m.progress || 0} max="100" aria-label="Attachment upload progress" />}
+                </div>}
                 {m.text && <div className="ms__b">{m.text}</div>}
                 {m.failed ? (
                   <div className="ms__fail">Not sent <button type="button" className="ms__retry" onClick={() => retry(m.id)}>Retry</button></div>

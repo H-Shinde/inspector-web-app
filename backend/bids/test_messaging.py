@@ -59,9 +59,13 @@ class MessagingTests(TransactionTestCase):
             result = self.client.get(url)
             self.assertEqual(result.status_code, 200)
             self.assertEqual(result['Content-Type'], 'image/png')
+            etag = result['ETag']
             result.close()
+            cached = self.client.get(url, HTTP_IF_NONE_MATCH=etag)
+            self.assertEqual(cached.status_code, 304)
+            self.assertEqual(cached['Cache-Control'], 'private, no-cache')
         force_inspector_login(self.client, self.other)
-        self.assertEqual(self.client.get(inspector_url).status_code, 404)
+        self.assertEqual(self.client.get(inspector_url, HTTP_IF_NONE_MATCH=etag).status_code, 404)
         bad = SimpleUploadedFile('bad.svg', b'<svg></svg>', content_type='image/svg+xml')
         self.assertEqual(self.client.post('/api/messages/', {'text': '', 'inspectorId': self.inspector.pk, 'clientId': str(uuid.uuid4()), 'files': bad}).status_code, 400)
 

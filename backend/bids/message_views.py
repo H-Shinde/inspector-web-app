@@ -1,7 +1,7 @@
 import json
 import uuid
 from django.db import transaction
-from django.http import JsonResponse, FileResponse
+from django.http import JsonResponse, FileResponse, HttpResponseNotModified
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods, require_GET
 from .models import Inspector, Message, MessageAttachment
@@ -86,10 +86,20 @@ def attachment(request, pk):
     else:
         files = files.filter(message__inspector__owner=request.user)
     record = get_object_or_404(files, pk=pk)
+    # Validate access before honoring the browser's private attachment cache.
+    import hashlib
+    from django.utils.http import parse_etags
+    etag = '"' + hashlib.sha256(f'{record.pk}:{record.file.name}'.encode()).hexdigest() + '"'
+    if etag in parse_etags(request.headers.get('If-None-Match', '')):
+        response = HttpResponseNotModified()
+        response['ETag'] = etag
+        response['Cache-Control'] = 'private, no-cache'
+        return response
     try:
         response = FileResponse(record.file.open('rb'), content_type=record.contentType, filename=record.name)
         response['X-Content-Type-Options'] = 'nosniff'
-        response['Cache-Control'] = 'private, no-store'
+        response['Cache-Control'] = 'private, no-cache'
+        response['ETag'] = etag
         return response
     except FileNotFoundError:
         return JsonResponse({'error': 'Attachment unavailable.'}, status=404)

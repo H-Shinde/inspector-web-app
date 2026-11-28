@@ -25,7 +25,24 @@ class Client(models.Model):
     def __str__(self):
         return self.name
         
+class InspectorNumberSequence(models.Model):
+    lastNumber = models.PositiveIntegerField(default=10000)
+
+
 class Inspector(models.Model):
+    inspectorNumber = models.PositiveIntegerField(unique=True, editable=False)
+
+    def save(self, *args, **kwargs):
+        if self.inspectorNumber is None:
+            from django.db import transaction
+            from django.db.models import F, Max
+            with transaction.atomic():
+                InspectorNumberSequence.objects.get_or_create(pk=1, defaults={'lastNumber': Inspector.objects.aggregate(value=Max('inspectorNumber'))['value'] or 10000})
+                InspectorNumberSequence.objects.filter(pk=1).update(lastNumber=F('lastNumber') + 1)
+                self.inspectorNumber = InspectorNumberSequence.objects.get(pk=1).lastNumber
+                return super().save(*args, **kwargs)
+        return super().save(*args, **kwargs)
+
     invitationNonce = models.UUIDField(null=True, blank=True, editable=False)
     invitationSentAt = models.DateTimeField(null=True, blank=True, editable=False)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='inspector_profile')

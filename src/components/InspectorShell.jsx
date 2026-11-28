@@ -58,7 +58,7 @@ const CSS = `
 .ix__nav { flex: none; position: sticky; bottom: 0; z-index: 2; background: #fff; border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom, 0px); }
 .ix__nav-in { max-width: 480px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); padding-right: min(120px, 25vw); }
-.ix__tab { appearance: none; border: 0; background: none; padding: 8px 4px 10px; display: flex;
+.ix__tab { position: relative; appearance: none; border: 0; background: none; padding: 8px 4px 10px; display: flex;
   flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 600;
   color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; min-width: 0; }
 .ix__tab-ico { width: 56px; height: 32px; border-radius: 16px; display: flex; align-items: center;
@@ -68,6 +68,7 @@ const CSS = `
 .ix__tab:active .ix__tab-ico { transform: scale(.94); }
 @keyframes ix-pill { from { transform: scaleX(.6); opacity: .4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ix__tab[aria-current="page"] .ix__tab-ico { animation: none; } }
+.ix__tab > .app-update-badge { position: absolute; top: 2px; left: 52%; margin: 0; z-index: 1; }
 .ix__tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .ix__tab-ico { transition: none; } }
 `;
@@ -149,7 +150,8 @@ export default function InspectorShell({
                       aria-current={tab === t.id ? "page" : undefined}
                       onClick={() => onTab(t.id)}>
                 <span className="ix__tab-ico">{ICONS[t.id]}</span>
-                <span className="ix__tab-label">{t.label}<UpdateBadge kind={t.id === "messages" ? "message" : t.id === "jobs" ? "job" : "profile"} /></span>
+                <UpdateBadge kind={t.id === "messages" ? "message" : t.id === "jobs" ? "job" : "profile"} />
+                <span className="ix__tab-label">{t.label}</span>
               </button>
             ))}
           </div>

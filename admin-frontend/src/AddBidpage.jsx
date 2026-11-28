@@ -86,6 +86,12 @@ function AddBidpage() {
             : title === 'Pricing' ? fields.flatMap((entry) => entry[0] === 'rushDiscount' ? [['rush', 'Rush', 'checkbox'], entry] : [entry])
                 : fields,
     ]);
+    const contactFieldOrder = {
+        'Client Information': ['clientCompany', 'clientName', 'clientPhone', 'clientEmail', 'clientStreetAddress', 'clientCity', 'clientState', 'clientZipCode'],
+        Business: ['businessName', 'propertyType', 'businessAddress', 'city', 'state', 'zipCode', 'name', 'subjectContactPhone', 'subjectContactEmail'],
+    };
+    const orderedSections = visibleSections.map(([title, fields]) => [title, contactFieldOrder[title]
+        ? [...fields].sort((a, b) => contactFieldOrder[title].indexOf(a[0]) - contactFieldOrder[title].indexOf(b[0])) : fields]);
     const visibleFields = new Set(visibleSections.flatMap(([, fields]) => fields.map(([field]) => field)));
     const submissionDraft = {
         ...Object.fromEntries(Object.entries(draft).filter(([field]) => field !== 'tier' && (!isMachinery || visibleFields.has(field)))),
@@ -287,7 +293,7 @@ function AddBidpage() {
         <main>
             {calculationSettings.loading && <p role="status">Loading bid calculation settings…</p>}
             {calculationSettings.error && <p role="alert">{calculationSettings.error} <button type="button" onClick={calculationSettings.retry}>Retry calculation settings</button></p>}
-            <ValidatedForm className="fieldsframe" onSubmit={handleAdd} aria-label="Add bid" renderFooter={(validationErrors) => (
+            <ValidatedForm className="fieldsframe" autoComplete="off" onSubmit={handleAdd} aria-label="Add bid" renderFooter={(validationErrors) => (
                 <div className="bid_decision_actions add_bid_submit_row">
                     <div className="add_bid_submit_errors">
                         {validationErrors}
@@ -296,10 +302,10 @@ function AddBidpage() {
                     <button type="submit" className="bid_accept_button" disabled={calculationSettings.loading || !!calculationSettings.error}>+ Add Bid</button>
                 </div>
             )}>
-                {visibleSections.map(([title, fields]) => (
+                {orderedSections.map(([title, fields]) => (
                     <fieldset className={`add_bid_section${['Appraisal Rates', 'Inspection Fees', 'Pricing'].includes(title) ? ' add_bid_pricing_section' : ''}`} key={title}>
                         <legend>{title}</legend>
-                        <div className="add_bid_section_fields">
+                        <div className={`add_bid_section_fields${contactFieldOrder[title] ? " add_bid_contact_fields" : ""}`}>
                             {title === 'Client Information' && (
                                 <div className="bid_detail_field add_bid_client_select">
                                     <ClientTypeahead clients={clients} loading={clientsLoading} disabled={!!clientsError} onSelect={(client) => selectClient(String(client.id))} />
@@ -310,7 +316,7 @@ function AddBidpage() {
                                 field === 'reportFormat' ? null :
                                 <div className={`bid_detail_field add_bid_${field}${type === 'checkbox' ? ' add_bid_checkbox' : ''}`} key={field}>
                                     <label htmlFor={`add-${field}`}>{label}{type === 'checkbox' && assetPercentageFields.includes(field) && (() => { const rule = calculationTerms(submissionDraft).find((term) => term.field === field && term.mode === 'percentage'); return rule ? ` (+${rule.multiplier}%)` : ''; })()}</label>
-                                    {['state', 'clientState'].includes(field) ? <StateTypeahead id={`add-${field}`} name={field} value={draft[field]} onChange={(value) => setDraft((previous) => ({ ...previous, [field]: value }))} /> : type === 'tier' ? (
+                                    {['state', 'clientState'].includes(field) ? <StateTypeahead id={`add-${field}`} name={field} autoComplete="new-password" value={draft[field]} onChange={(value) => setDraft((previous) => ({ ...previous, [field]: value }))} /> : type === 'tier' ? (
                                         <select id={`add-${field}`} name={field} value={draft.tier || '1'} onChange={(event) => setDraft({ ...draft, tier: event.target.value })}>{[1,2,3,4,5].map((tier) => <option key={tier} value={tier}>Tier {tier}</option>)}</select>
                                     ) : usesTiers && ['inspectionRate', 'appraisalRate', 'nonAppraisedInspectionRate'].includes(field) ? (
                                         <input id={`add-${field}`} readOnly value={subtotals[field].toFixed(2)} />
@@ -333,9 +339,9 @@ function AddBidpage() {
                                         <><input id={`add-${field}`} name={field} value={calculationSettings.loading ? 'Loading…' : calculationSettings.error ? 'Unavailable' : totalBid} readOnly aria-describedby="total-bid-help" />
                                         {!calculationSettings.loading && !calculationSettings.error && Number(totalBid) <= 0 && <p className="add_bid_error">Calculated bid total must be greater than zero.</p>}</>
                                     ) : type === 'textarea' ? (
-                                        <textarea id={`add-${field}`} name={field} rows={3} value={draft[field]} onChange={(event) => setDraft({ ...draft, [field]: event.target.value })} />
+                                        <textarea autoComplete="off" id={`add-${field}`} name={field} rows={3} value={draft[field]} onChange={(event) => setDraft({ ...draft, [field]: event.target.value })} />
                                     ) : (
-                                        <input id={`add-${field}`} name={field} type={type}
+                                        <input id={`add-${field}`} name={field} type={type} autoComplete={contactFieldOrder[title] ? "new-password" : "off"} data-1p-ignore="true" data-lpignore="true" data-bwignore="true"
                                             min={type === 'number' ? 0 : undefined}
                                             step={type === 'number' ? (['completionDays', 'additionalLocations', 'totalInspectedItems', 'totalNonInspectedItems'].includes(field) ? 1 : 0.01) : undefined}
                                             value={type === 'checkbox' ? undefined : draft[field]}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { states } from './StateSelect';
 
-export default function StateTypeahead({ id, name, value, onChange }) {
+export default function StateTypeahead({ id, name, value, onChange, autoComplete = "off" }) {
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(-1);
     const query = value.trim().toLowerCase();
@@ -14,7 +14,7 @@ export default function StateTypeahead({ id, name, value, onChange }) {
     };
 
     return <div className="client_typeahead">
-        <input id={id} name={name} type="text" role="combobox" autoComplete="off"
+        <input id={id} name={name} type="text" role="combobox" autoComplete={autoComplete} data-1p-ignore="true" data-lpignore="true" data-bwignore="true"
             aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded ? `${id}-states` : undefined}
             aria-activedescendant={expanded && matches[active] ? `${id}-state-${matches[active][0]}` : undefined}
             placeholder="Type a state name or code" value={value}

@@ -45,6 +45,7 @@ def serialize_inspector(inspector, origin=None):
     location = zip_location(inspector.zipCode)
     return {
         'id': inspector.pk,
+        'inspectorNumber': inspector.inspectorNumber,
         **{field: getattr(inspector, field) for field in InspectorForm.Meta.fields},
         'status': 'Active' if inspector.is_active else 'Inactive',
         'isRegistered': bool(inspector.user_id),
