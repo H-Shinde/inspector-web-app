@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { calculateTotalBid } from './bidFields';
 import { BUSINESS_VALUATION, MACHINERY_EQUIPMENT, downloadAgreement, generateEngagementAgreement } from './engagementAgreement';
 import './AddBidpage.css';
-import { businessValuationEmail, machineryEquipmentEmail, bidEmailLink } from './bidEmail';
+import { businessValuationEmail, machineryEquipmentEmail, bidEmailLink, referencePlaceholder } from './bidEmail';
 import navLogo from './bison_logo_nav.png';
 
 function calculateValueDate(requestDate, completionDays) {
@@ -139,7 +139,7 @@ function AddBidpage({ navigate }) {
         if ([BUSINESS_VALUATION, CALCULATION_VALUATION].includes(draft.appraisalType) || isMachinery) {
             setAgreementError('');
             setPreviewUrl('');
-            setEmailDraft((isMachinery ? machineryEquipmentEmail : businessValuationEmail)({ ...submissionDraft, referenceNumber }));
+            setEmailDraft((isMachinery ? machineryEquipmentEmail : businessValuationEmail)(submissionDraft));
             confirmDialog.current.showModal();
             await previewAgreement();
             return;
@@ -188,10 +188,10 @@ function AddBidpage({ navigate }) {
             const bid = savedBid.current || await createServerBid(submissionDraft);
             savedBid.current = bid; setCreatedBid(bid);
             const makeEmail = isMachinery ? machineryEquipmentEmail : businessValuationEmail;
-            const original = makeEmail({ ...submissionDraft, referenceNumber });
+            const original = makeEmail(submissionDraft);
             const generated = makeEmail(bid);
             setEmailDraft((current) => Object.fromEntries(Object.keys(generated).map((key) => [key,
-                !current || current[key] === original[key] ? generated[key] : current[key].replaceAll(referenceNumber, bid.referenceNumber),
+                !current || current[key] === original[key] ? generated[key] : current[key].replaceAll(referencePlaceholder, bid.referenceNumber),
             ])));
             const blob = await generateEngagementAgreement(bid);
             setPreviewUrl(URL.createObjectURL(blob));
@@ -371,7 +371,7 @@ function AddBidpage({ navigate }) {
                                             checked={type === 'checkbox' ? draft[field] : undefined}
                                             placeholder={type !== 'checkbox' ? `Enter ${label.toLowerCase()}` : undefined}
                                             required={field === 'businessName'}
-                                            disabled={(field === 'discount' && !draft.pdfOnly) || (field === 'rushDiscount' && !draft.rush)}
+                                            disabled={(field === 'discount' && !draft.pdfOnly) || (field === 'rushFee' && !draft.rush)}
 
                                             onChange={(event) => {
                                                 if (field === 'bidAmount') appliedRateType.current = draft.appraisalType;

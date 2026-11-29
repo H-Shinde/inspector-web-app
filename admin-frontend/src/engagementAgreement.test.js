@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { calculationTerms } from './bidCalculation';
 import path from 'path';
 import { decodePDFRawStream, PDFArray, PDFDocument, PDFName } from 'pdf-lib';
 import { agreementValues, generateEngagementAgreement, MACHINERY_EQUIPMENT, machineryAgreementValues } from './engagementAgreement';
@@ -26,13 +27,26 @@ test('leaves missing client fields blank without borrowing subject or intended-u
 });
 
 test('shows a rush discount as a deduction and includes it in the agreement total', () => {
-    expect(agreementValues({ ...bid, rushDiscount: '50.25' })).toMatchObject({ RUSH_RATE: '-$50.25', BV_BID: '$1075.50' });
-    expect(agreementValues({ ...bid, rush: false, rushDiscount: '50.25' })).toMatchObject({ RUSH_RATE: '', BV_BID: '$1125.75' });
+    const legacy = {
+        ...bid, rushDiscount: '50.25',
+        calculationRules: {
+            'Business Valuation (BV)': calculationTerms(bid).map((term) => (
+                term.field === 'rushDiscount' ? { ...term, operation: 'subtract', when: 'rush' } : term
+            )),
+        },
+    };
+    expect(agreementValues(legacy)).toMatchObject({ RUSH_RATE: '-$50.25', BV_BID: '$1075.50' });
+    expect(agreementValues({ ...legacy, rush: false })).toMatchObject({ RUSH_RATE: '', BV_BID: '$1125.75' });
 });
 
-test('fills the original three-page agreement with editable missing details', async () => {
+test('fills the two-page agreement with editable contact details and saved pricing', async () => {
     const template = Uint8Array.from(fs.readFileSync(path.join(process.cwd(), 'public/agreements/business-valuation-engagement.pdf')));
-    const blob = await generateEngagementAgreement(bid, template);
+    const valuation = {
+        ...bid, appraisalType: 'Calculation Valuation', reportFormat: '', calculationVersion: 'flat-v1',
+        rushFee: '400.00', rushDiscount: '25.00', consolidationFee: true,
+        calculationRules: { 'Calculation Valuation': [{ field: 'consolidationFee', multiplier: '175.25', operation: 'add', when: 'always' }] },
+    };
+    const blob = await generateEngagementAgreement(valuation, template);
     const bytes = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(Uint8Array.from(new Uint8Array(reader.result)));
@@ -40,12 +54,32 @@ test('fills the original three-page agreement with editable missing details', as
         reader.readAsArrayBuffer(blob);
     });
     const pdf = await PDFDocument.load(bytes);
-    expect(pdf.getPageCount()).toBe(3);
+    expect(pdf.getPageCount()).toBe(2);
     const form = pdf.getForm();
     expect(form.getTextField('Reference_Number').getText()).toBe('BID-000021');
     expect(form.getTextField('Subject_Business').getText()).toBe('Example Business');
-    expect(form.getTextField('BV_BID').getText()).toBe('$1125.75');
-    expect(form.getTextField('Report_Type').getText()).toBe('Conclusion of Value');
+    expect(form.getTextField('RUSH_RATE').getText()).toBe('$400.00');
+    expect(form.getTextField('CONS_RATE').getText()).toBe('$175.25');
+    expect(form.getCheckBox('consolidationSelected').isChecked()).toBe(true);
+    expect(form.getTextField('BV_BID').getText()).toBe('$1675.75');
+    expect(agreementValues({ ...valuation, consolidationFee: false })).toMatchObject({ CONS_RATE: '', consolidationSelected: false });
+    expect(agreementValues({ ...valuation, referenceNumber: '' }).Reference_Number).toBe('Pending bid creation');
+    expect(agreementValues({ ...valuation, rush: false }).RUSH_RATE).toBe('');
+    const [cover, pricing] = pdf.getPages();
+    expect(form.getTextField('Reference_Number').acroField.getWidgets()[0].P()).toEqual(cover.ref);
+    const coverStreams = cover.node.Contents().asArray();
+    const coverText = Buffer.from(decodePDFRawStream(pdf.context.lookup(coverStreams[coverStreams.length - 1])).decode()).toString('latin1');
+    const headingFontName = coverText.match(/\/(Times-Bold-\d+) 18 Tf/)[1];
+    const headingFont = cover.node.Resources().lookup(PDFName.of('Font')).lookup(PDFName.of(headingFontName));
+    expect(headingFont.get(PDFName.of('BaseFont')).toString()).toBe('/Times-Bold');
+    expect(coverText).toContain(Buffer.from('Calculation of Value Order Engagement').toString('hex').toUpperCase());
+    const pricingStreams = pricing.node.Contents().asArray();
+    const pricingText = Buffer.from(decodePDFRawStream(pdf.context.lookup(pricingStreams[pricingStreams.length - 1])).decode()).toString('latin1');
+    expect(pricingText).toContain('/TT4 12 Tf');
+    const reportFont = pricing.node.Resources().lookup(PDFName.of('Font')).lookup(PDFName.of('TT4'));
+    expect(reportFont.get(PDFName.of('BaseFont')).toString()).toContain('Calibri');
+    expect(form.getFields().map((field) => field.getName())).not.toContain('Order_Type');
+    expect(form.getCheckBox('reportSelected').isChecked()).toBe(true);
     expect(form.getTextField('Company_Name').getText()).toBe('Client Company');
     expect(form.getTextField('Client_Name').getText()).toBe('Jordan Smith');
     expect(form.getTextField('Company_Street').getText()).toBe('50 Client Avenue');
@@ -72,16 +106,21 @@ test.each(['business-valuation', 'machinery-equipment'])('preserves original pag
         const entries = contents instanceof PDFArray ? contents.asArray() : [contents];
         return entries.map((entry) => Buffer.from(decodePDFRawStream(document.context.lookup(entry)).decode()).toString('latin1'));
     };
-    expect(template.getPageCount()).toBe(original.getPageCount());
-    original.getPages().forEach((page, index) => {
-        const mappedPage = template.getPages()[index];
+    expect(template.getPageCount()).toBe(type === 'business-valuation' ? 2 : 3);
+    template.getPages().forEach((mappedPage, index) => {
+        const page = original.getPages()[index];
         expect(mappedPage.getMediaBox()).toEqual(page.getMediaBox());
         expect(mappedPage.getCropBox()).toEqual(page.getCropBox());
         const mappedStreams = streams(template, mappedPage);
         for (const content of streams(original, page)) {
-            const expected = type === 'business-valuation' && index === 0
-                ? content.replace(/(\/TT6 1 Tf\s+)\(!\)(\s+Tj)/g, '$1<95>$2')
-                : content;
+            let expected = content;
+            if (type === 'business-valuation' && index === 0) {
+                expected = expected.replace(/(\/TT6 1 Tf\s+)\(!\)(\s+Tj)/g, '$1<95>$2');
+            }
+            if (type === 'machinery-equipment') {
+                expected = expected.replace('1 0 0 1 72 39.46094 cm', '1 0 0 1 128 39.46094 cm');
+                if (index === 1) expected = expected.replace('73 84.89258 453.1468 665.6074 re W', '73 66 453.1468 684.5 re W');
+            }
             expect(mappedStreams).toContain(expected);
         }
         if (type === 'business-valuation' && index === 0) {
@@ -91,13 +130,15 @@ test.each(['business-valuation', 'machinery-equipment'])('preserves original pag
         }
     });
     const field = type === 'business-valuation' ? 'Client_Name' : 'MAE_Bid';
-    expect(template.getForm().getTextField(field).acroField.getWidgets()[0].P()).toEqual(template.getPages()[2].ref);
+    const formPage = type === 'business-valuation' ? 1 : 2;
+    expect(template.getForm().getTextField(field).acroField.getWidgets()[0].P()).toEqual(template.getPages()[formPage].ref);
 });
 
 
 test.each(['Onsite', 'Desktop'])('fills the original M&E PDF and selects only the %s checkbox', async (reportFormat) => {
     const input = { ...bid, appraisalType: MACHINERY_EQUIPMENT, reportFormat, propertyType: 'Manufacturing equipment',
-        valueType: 'Fair market value', valueDate: '2026-10-01', date: '2026-10-18', completionDays: '10' };
+        valueType: 'Fair market value', fmvContinuedUse: '1.00', fairMarketValueRemoved: '0.00',
+        orderlyLiquidationValue: true, forcedLiquidationValue: '1.00', other: '1', valueDate: '2026-10-01', date: '2026-10-18', completionDays: '10' };
     const template = Uint8Array.from(fs.readFileSync(path.join(process.cwd(), 'public/agreements/machinery-equipment-engagement.pdf')));
     const blob = await generateEngagementAgreement(input, template);
     const bytes = await new Promise((resolve, reject) => {
@@ -111,9 +152,15 @@ test.each(['Onsite', 'Desktop'])('fills the original M&E PDF and selects only th
     expect(pdf.getPageCount()).toBe(3);
     for (const [field, value] of Object.entries(machineryAgreementValues(input))) {
         if (typeof value === 'boolean') expect(form.getCheckBox(field).isChecked()).toBe(value);
-        else expect(form.getTextField(field).getText()).toBe(value);
+        else if (field !== 'Value_Type') expect(form.getTextField(field).getText()).toBe(value);
     }
-    expect(form.getTextField('MAE_Bid').getText()).toBe('$1200.50');
+    expect(form.getTextField('MAE_Bid').getText()).toBe('$1287.59');
+    expect(form.getTextField('Business_City').getText()).toBe('Buffalo, NY 14216');
+    const streams = pdf.getPages()[0].node.Contents().asArray();
+    const content = Buffer.from(decodePDFRawStream(pdf.context.lookup(streams[streams.length - 1])).decode()).toString('latin1');
+    const valueLines = Array.from(content.matchAll(/<([0-9A-F]+)> Tj/g), ([, hex]) => Buffer.from(hex, 'hex').toString('latin1'));
+    expect(valueLines.length).toBeGreaterThan(1);
+    expect(valueLines.join(' ')).toBe('Fair market value; FMV in Continued Use; Orderly Liquidation Value; Forced Liquidation Value; Other');
     expect(form.getTextField('Value_Date').getText()).toBe('10/01/2026');
     expect(form.getTextField('Request_Date').getText()).toBe('10/18/2026');
     expect(form.getTextField('business_days').getText()).toBe('10 business days');

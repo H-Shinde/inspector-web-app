@@ -20,3 +20,7 @@ export function appraisalTypeLabel(value) {
         'Equipment appraisal': 'Machinery and Equipment',
     })[value] || value || '';
 }
+
+export function bidReportType(bid) {
+    return reportSelection(bid) || bid.reportFormat?.trim() || appraisalTypeLabel(bid.appraisalType);
+}

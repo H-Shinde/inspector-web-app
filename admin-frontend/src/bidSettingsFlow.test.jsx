@@ -103,3 +103,30 @@ test('loads saved Intended Use options on Add Bid', async () => {
     fireEvent.change(select, { target: { value: 'Estate Planning' } });
     expect(select).toHaveValue('Estate Planning');
 });
+
+
+test('uses the assigned reference and selected report type in the completed Add Bid email', async () => {
+    render(<AddBidpage />);
+    const add = screen.getByRole('button', { name: '+ Add Bid' });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.change(screen.getByLabelText('Appraisal Type'), { target: { value: 'Calculation of Value' } });
+    fireEvent.change(screen.getByLabelText('Business Name'), { target: { value: 'Mc Donalds' } });
+    fireEvent.change(screen.getByLabelText('Contact Name'), { target: { value: 'Contact' } });
+    fireEvent.change(screen.getByLabelText('CV Rate'), { target: { value: '400.01' } });
+    const rushFee = screen.getByLabelText('Rush Fee');
+    expect(rushFee).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Rush', exact: true }));
+    expect(rushFee).toHaveValue(400);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Consolidation Fee' }));
+    fireEvent.click(add);
+    const message = await screen.findByLabelText('Message');
+    expect(message.value).toContain('USPAP Calculation of Value report');
+    fireEvent.change(message, { target: { value: message.value + '\n\nCustom closing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm & Create' }));
+    await screen.findByRole('heading', { name: 'Bid and agreement created' });
+    expect(message.value).toContain('Ref.: BID-000042');
+    expect(message.value).toContain('Custom closing');
+    expect(generateEngagementAgreement).toHaveBeenCalledWith(expect.objectContaining({
+        referenceNumber: 'BID-000042', rush: true, rushFee: '400.00', consolidationFee: true,
+    }));
+});
