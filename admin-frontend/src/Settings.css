@@ -51,3 +51,10 @@
     .tier_settings_table { min-width: 360px; }
     .settings_page .tier_settings_table input { font-size: 13px; padding: 8px 8px 8px 18px; }
 }
+
+.intended_use_controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.intended_use_controls input { padding: 8px; border: 1px solid #c8ced8; border-radius: 6px; min-width: 0; max-width: 100%; }
+
+.intended_use_options { padding-left: 0; list-style: none; }
+.intended_use_options li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.intended_use_options li span { overflow-wrap: anywhere; }

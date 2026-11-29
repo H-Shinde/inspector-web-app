@@ -22,3 +22,35 @@ test('CV and BV show their own rate and hide unused tier and valuation controls'
     fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
     await waitFor(() => expect(saveBidSettings).toHaveBeenCalledWith(expect.anything(), expect.anything(), { bvRate: '950', cvRate: '500' }));
 });
+
+test('adds an Intended Use option to saved settings', async () => {
+    const intendedUses = ['Business Planning', 'Commercial Lending', 'Estate Planning'];
+    const settings = { ...data, fields: [{ field: 'other', label: 'Other' }, ...data.fields] };
+    getBidSettings.mockResolvedValue(settings);
+    saveBidSettings.mockResolvedValue({ ...settings, intendedUses });
+    render(<Settings />);
+    const optionInput = await screen.findByLabelText('New intended use');
+    const card = screen.getByRole('region', { name: 'Intended Use options' });
+    expect(card).toHaveClass('settings_rule_card');
+    expect(card.previousElementSibling).toContainElement(screen.getByRole('heading', { name: 'Other', exact: true }));
+    expect(screen.getByText('Business Planning')).toBeInTheDocument();
+    expect(screen.getByText('Commercial Lending')).toBeInTheDocument();
+    fireEvent.change(optionInput, { target: { value: ' Estate Planning ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add option' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
+    await screen.findByText('Settings saved.');
+    expect(saveBidSettings).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), intendedUses);
+    expect(screen.getByText('Estate Planning')).toBeInTheDocument();
+});
+
+test('can remove all Intended Use options and save the empty list', async () => {
+    saveBidSettings.mockResolvedValue({ ...data, intendedUses: [] });
+    render(<Settings />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Business Planning' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Commercial Lending' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
+
+    await screen.findByText('Settings saved.');
+    expect(saveBidSettings).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), []);
+    expect(screen.getByText('No options configured.')).toBeInTheDocument();
+});

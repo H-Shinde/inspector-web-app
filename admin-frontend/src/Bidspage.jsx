@@ -1,3 +1,6 @@
+import ClientTypeahead from './ClientTypeahead';
+import useBidSettings from './useBidSettings';
+import IntendedUseSelect from './IntendedUseSelect';
 import { useRecordSeen } from './updates';
 import { UpdateBadge } from './updates';
 import StateSelect from './StateSelect';
@@ -9,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { reportChoices, reportSelection, reportFields } from './appraisalTypes';
 import { tierSubtotals } from './tierRates';
 import { calculateTotalBid } from './bidFields';
-import { getBid, updateBid, decideBid, readBidAgreement } from './bidsApi';
+import { getBid, updateBid, decideBid, readBidAgreement, listClients } from './bidsApi';
 import { createJob } from './jobsApi';
 import { downloadAgreement, generateEngagementAgreement } from './engagementAgreement';
 import './Jobspage.css';
@@ -24,6 +27,7 @@ const totalForBid = (values) => {
 };
 
 function Bidspage({ onChange }) {
+    const { data: settings } = useBidSettings();
     const [emailDraft, setEmailDraft] = useState(null);
     const [emailAgreement, setEmailAgreement] = useState(null);
     const [generatingEmailPdf, setGeneratingEmailPdf] = useState(false);
@@ -38,6 +42,16 @@ function Bidspage({ onChange }) {
     const [activeSection, setActiveSection] = useState('Client Information');
     const [menuOpen, setMenuOpen] = useState(false);
     const [editDraft, setEditDraft] = useState(null);
+    const [clients, setClients] = useState(null);
+    const needsCompanies = !!editDraft && activeSection === 'Appraisal Details';
+    useEffect(() => {
+        if (!needsCompanies || clients) return;
+        const controller = new AbortController();
+        listClients(controller.signal)
+            .then((rows) => { if (!controller.signal.aborted) setClients(rows); })
+            .catch(() => { if (!controller.signal.aborted) setClients([]); });
+        return () => controller.abort();
+    }, [needsCompanies, clients]);
     const [notice, setNotice] = useState('');
     const [downloadingAgreement, setDownloadingAgreement] = useState(false);
     const downloadSavedAgreement = async () => {
@@ -126,7 +140,15 @@ function Bidspage({ onChange }) {
     const changeField = (field, value) => {
         if (!bid) return;
         setNotice('');
-        setEditDraft((previous) => ({ ...(previous || bid), [field]: value, ...(field === 'appraisalType' ? { reportFormat: '' } : {}) }));
+        setEditDraft((previous) => {
+            const current = previous || bid;
+            return {
+                ...current,
+                [field]: value,
+                ...(field === 'clientCompany' && current.intendedUser === (current.clientCompany ?? '') ? { intendedUser: value } : {}),
+                ...(field === 'appraisalType' ? { reportFormat: '' } : {}),
+            };
+        });
     };
     const displayValue = (field) => {
         const value = field === 'totalBid' ? bid?.totalBid : bid?.[field];
@@ -176,7 +198,7 @@ function Bidspage({ onChange }) {
                     </div> : <p className="job_empty">No downloadable PDF is associated with this bid.</p>}
                 </div> : <>
 
-                {bid?.status === 'Pending' && <div className="bid_inline_controls">{editDraft ? <><span>Editing bid information</span><button type="button" className="bid_back_button" onClick={() => { setEditDraft(null); setNotice(''); }}>Cancel</button><button type="submit" form="bid-inline-edit" className="bid_back_button" disabled={!editDraft.name?.trim() || busy}>Save Changes</button></> : <button type="button" className="bid_back_button" onClick={() => { setEditDraft({ ...bid }); setNotice(''); }}>Edit</button>}</div>}
+                {bid?.status === 'Pending' && <div className="bid_inline_controls">{editDraft ? <><span>Editing bid information</span><button type="button" className="bid_back_button" onClick={() => { setEditDraft(null); setNotice(''); }}>Cancel</button><button type="submit" form="bid-inline-edit" className="bid_back_button" disabled={!editDraft.name?.trim() || busy}>Save Changes</button></> : <button type="button" className="bid_back_button" onClick={() => { setEditDraft({ ...bid, intendedUser: bid.intendedUser || bid.clientCompany || '' }); setNotice(''); }}>Edit</button>}</div>}
         <main className="fieldsframe" aria-label="Bid details">
             {notice && <p className="bid_creation_message" role="status">{notice}</p>}
             {!bid && <p className="bid_details_empty">Select a bid from the bids homepage to view its information.</p>}
@@ -184,7 +206,13 @@ function Bidspage({ onChange }) {
             {fields.filter(([field]) => field !== 'reportFormat').map(([field, label, inputType = 'text']) => (
                 <div className="bid_detail_field" key={field}>
                     <label htmlFor={`view-${field}`}>{label}</label>
-                    {['state', 'clientState'].includes(field) ? <StateSelect id={`view-${field}`} disabled={!editDraft || busy} value={(editDraft || bid)?.[field]} onChange={(event) => changeField(field, event.target.value)} /> : inputType === 'tier' ? <select id={`view-${field}`} disabled={!editDraft || busy} value={(editDraft || bid)?.[field] || (editDraft || bid)?.tier || 1} onChange={(event) => changeField(field, event.target.value)}>{[1,2,3,4,5].map((tier) => <option key={tier} value={tier}>Tier {tier}</option>)}</select>
+                    {['state', 'clientState'].includes(field) ? <StateSelect id={`view-${field}`} disabled={!editDraft || busy} value={(editDraft || bid)?.[field]} onChange={(event) => changeField(field, event.target.value)} /> : field === 'intendedUse' && editDraft ? (
+                        <IntendedUseSelect id="view-intendedUse" disabled={busy} options={settings?.intendedUses} value={editDraft[field]}
+                            onChange={(event) => changeField(field, event.target.value)} />
+                    ) : field === 'intendedUser' && editDraft ? (
+                        <ClientTypeahead id="view-intendedUser" clients={clients ?? []} loading={!clients} disabled={busy} company value={editDraft[field]}
+                            onChange={(value) => changeField(field, value)} />
+                    ) : inputType === 'tier' ? <select id={`view-${field}`} disabled={!editDraft || busy} value={(editDraft || bid)?.[field] || (editDraft || bid)?.tier || 1} onChange={(event) => changeField(field, event.target.value)}>{[1,2,3,4,5].map((tier) => <option key={tier} value={tier}>Tier {tier}</option>)}</select>
                     : inputType === 'appraisalType' ? <select id={`view-${field}`} disabled={!editDraft || busy} value={reportSelection(editDraft || bid)} onChange={(event) => setEditDraft({ ...editDraft, ...reportFields(event.target.value) })}>
                         <option value="">Select appraisal type</option>
                         {(editDraft || bid)?.appraisalType && ![BUSINESS_VALUATION, CALCULATION_VALUATION, MACHINERY_EQUIPMENT].includes((editDraft || bid).appraisalType) && <option>{(editDraft || bid).appraisalType}</option>}

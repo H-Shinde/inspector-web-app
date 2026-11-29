@@ -20,6 +20,7 @@ import Clientspage from './Clientspage';
 import Reports from './reports';
 import ReportsNext from './reports_next';
 import Settings from './Settings';
+import { BidSettingsProvider } from './useBidSettings';
 const privateRoutes = {
   '/Settings': Settings, '/settings': Settings,
   '/ReportsNext': ReportsNext, '/Reports': Reports, '/reports': Reports,
@@ -108,6 +109,9 @@ function App() {
   }
   return <UpdatesProvider>{Page === JobHomepage ? <JobHomepage navigate={navigate} jobListCache={jobListCache} />
     : Page === Jobspage ? <Jobspage key={location} navigate={navigate} />
+    : Page === AddBidpage || Page === Settings ? <BidSettingsProvider>
+        {Page === AddBidpage ? <AddBidpage navigate={navigate} /> : <Settings />}
+      </BidSettingsProvider>
     : !Page || Page === Homepage ? <Homepage navigate={navigate} /> : <Page />}</UpdatesProvider>;
 }
 

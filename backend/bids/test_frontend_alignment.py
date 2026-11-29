@@ -18,6 +18,21 @@ class FrontendAlignmentTests(TestCase):
         self.assertEqual(response.status_code, 201, response.content)
         return response.json()
 
+    def test_intended_use_options_persist(self):
+        def save(**changes):
+            return self.client.put('/api/bid-settings/', data=json.dumps({'rules': default_rules(), **changes}), content_type='application/json')
+
+        defaults = ['Business Planning', 'Commercial Lending']
+        self.assertEqual(self.client.get('/api/bid-settings/').json()['intendedUses'], defaults)
+        options = [*defaults, 'Estate Planning']
+        response = save(intendedUses=[*defaults, ' Estate Planning '])
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(save().json()['intendedUses'], options)
+        self.assertEqual(save(intendedUses=[*options, 'estate planning']).status_code, 400)
+        self.assertEqual(self.client.get('/api/bid-settings/').json()['intendedUses'], options)
+        self.assertEqual(save(intendedUses=[]).status_code, 200)
+        self.assertEqual(self.client.get('/api/bid-settings/').json()['intendedUses'], [])
+
     def test_server_selects_pricing_ignoring_client_override(self):
         cases = [(TYPES[2], 'Onsite', 'tiers-v1', '606.00'), (TYPES[2], 'Desktop', 'desktop-tiers-v1', '108.00'), (TYPES[0], '', 'flat-v1', '306.00'), (TYPES[1], '', 'flat-v1', '306.00')]
         for kind, report, version, total in cases:

@@ -1,8 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
-import { authPost, getCurrentUser } from './authApi';
+import { getBidSettings } from './bidSettingsApi';
+import { defaultCalculationRules, calculationTypes } from './bidCalculation';
+import { apiRequest, authPost, getCurrentUser } from './authApi';
 
-jest.mock('./authApi', () => ({ authPost: jest.fn(), getCurrentUser: jest.fn() }));
+jest.mock('./authApi', () => ({ apiRequest: jest.fn(), authPost: jest.fn(), getCurrentUser: jest.fn() }));
+jest.mock('./bidSettingsApi', () => ({ getBidSettings: jest.fn() }));
 jest.mock('./BidsJobsHomepage', () => () => <p>Private bids page</p>);
 jest.mock('datatables.net-react', () => { const Table = () => null; Table.use = () => {}; return Table; });
 jest.mock('datatables.net-dt', () => ({ render: { text: () => undefined } }));
@@ -14,6 +17,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   delete window.location;
   window.location = { pathname: '/', search: '', hash: '', origin: 'http://localhost', assign: jest.fn() };
+  apiRequest.mockResolvedValue({ clients: [], counts: {} });
   getCurrentUser.mockResolvedValue(null); authPost.mockResolvedValue({ email: 'user@example.com' });
 });
 afterEach(() => { window.location = originalLocation; });
@@ -70,4 +74,23 @@ test('never redirects a login to an external next URL', async () => {
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
   fireEvent.submit(screen.getByRole('form', { name: 'Sign in' }));
   await waitFor(() => expect(window.location.assign).toHaveBeenCalledWith('/Homepage'));
+});
+
+test('opens Settings from Add Bid without rechecking the session or reloading settings', async () => {
+  window.location.pathname = '/AddBid';
+  getCurrentUser.mockResolvedValue({ id: 1, email: 'user@example.com' });
+  getBidSettings.mockResolvedValue({
+    rules: defaultCalculationRules, types: calculationTypes,
+    intendedUses: ['Business Planning', 'Commercial Lending', 'Estate Planning'],
+  });
+
+  render(<App />);
+  await screen.findByRole('option', { name: 'Estate Planning' });
+  fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
+
+  expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+  expect(screen.getByText('Estate Planning')).toBeInTheDocument();
+  expect(getCurrentUser).toHaveBeenCalledTimes(1);
+  expect(getBidSettings).toHaveBeenCalledTimes(1);
 });

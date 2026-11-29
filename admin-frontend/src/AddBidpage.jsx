@@ -1,3 +1,4 @@
+import IntendedUseSelect from './IntendedUseSelect';
 import { UpdateBadge } from './updates';
 import StateTypeahead from './StateTypeahead';
 import { assetPercentageFields, calculationTerms, settingAmount } from './bidCalculation';
@@ -34,7 +35,7 @@ function calculateValueDate(requestDate, completionDays) {
     return date.getUTCFullYear() <= 9999 ? date.toISOString().slice(0, 10) : '';
 }
 
-function AddBidpage() {
+function AddBidpage({ navigate }) {
     const calculationSettings = useBidSettings();
     const [clients, setClients] = useState([]);
     const [clientsLoading, setClientsLoading] = useState(true);
@@ -58,6 +59,7 @@ function AddBidpage() {
         return {
             ...Object.fromEntries(sections.flatMap(([, fields]) => fields.map(([field, , type]) => [field, field === 'status' ? 'Pending' : type === 'checkbox' ? false : '']))),
             completionDays,
+            intendedUser: null,
             nonAppraisalRate: '0.00',
             inspectionTier: '1', appraisalTier: '1',
             date: requestDate,
@@ -102,8 +104,10 @@ function AddBidpage() {
     const orderedSections = visibleSections.map(([title, fields]) => [title, contactFieldOrder[title]
         ? [...fields].sort((a, b) => contactFieldOrder[title].indexOf(a[0]) - contactFieldOrder[title].indexOf(b[0])) : fields]);
     const visibleFields = new Set(visibleSections.flatMap(([, fields]) => fields.map(([field]) => field)));
+    const intendedUser = draft.intendedUser ?? draft.clientCompany;
     const submissionDraft = {
         ...Object.fromEntries(Object.entries(draft).filter(([field]) => field !== 'tier' && visibleFields.has(field))),
+        ...(visibleFields.has('intendedUser') ? { intendedUser } : {}),
         calculationVersion: usesTiers ? (draft.reportFormat === 'Desktop' ? 'desktop-tiers-v1' : 'tiers-v1') : 'flat-v1',
         calculationRules: calculationSettings.data?.rules,
         ...(usesTiers ? { tierRates: calculationSettings.data?.tierRates, tier: draft.tier || '1' } : {}),
@@ -286,7 +290,11 @@ function AddBidpage() {
             </button>
             {menuOpen && (
                 <div className="hamburger_dropdown">
-                    <a className="dropdown_link" href="/Settings">Settings</a>
+                    <a className="dropdown_link" href="/Settings" onClick={(event) => {
+                        if (!navigate || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                        event.preventDefault();
+                        navigate('/Settings');
+                    }}>Settings</a>
                     <LogoutButton />
                 </div>
             )}
@@ -325,7 +333,13 @@ function AddBidpage() {
                                 field === 'reportFormat' ? null :
                                 <div className={`bid_detail_field add_bid_${field}${type === 'checkbox' ? ' add_bid_checkbox' : ''}`} key={field}>
                                     <label htmlFor={`add-${field}`}>{draft.reportFormat === "Desktop" && field === "nonAppraisalRate" ? "Non-Appraised Appraisal Rate" : label}{type === 'checkbox' && assetPercentageFields.includes(field) && (() => { const rule = calculationTerms(submissionDraft).find((term) => term.field === field && term.mode === 'percentage'); return rule ? ` (+${rule.multiplier}%)` : ''; })()}</label>
-                                    {['state', 'clientState'].includes(field) ? <StateTypeahead id={`add-${field}`} name={field} autoComplete="new-password" value={draft[field]} onChange={(value) => setDraft((previous) => ({ ...previous, [field]: value }))} /> : type === 'tier' ? (
+                                    {['state', 'clientState'].includes(field) ? <StateTypeahead id={`add-${field}`} name={field} autoComplete="new-password" value={draft[field]} onChange={(value) => setDraft((previous) => ({ ...previous, [field]: value }))} /> : field === 'intendedUse' ? (
+                                        <IntendedUseSelect id="add-intendedUse" name={field} options={calculationSettings.data?.intendedUses} value={draft[field]}
+                                            onChange={(event) => setDraft({ ...draft, [field]: event.target.value })} />
+                                    ) : field === 'intendedUser' ? (
+                                        <ClientTypeahead id="add-intendedUser" clients={clients} loading={clientsLoading} company value={intendedUser}
+                                            onChange={(value) => setDraft((previous) => ({ ...previous, intendedUser: value }))} />
+                                    ) : type === 'tier' ? (
                                         <select id={`add-${field}`} name={field} value={draft[field] || '1'} onChange={(event) => setDraft({ ...draft, [field]: event.target.value })}>{[1,2,3,4,5].map((tier) => <option key={tier} value={tier}>Tier {tier}</option>)}</select>
                                     ) : usesTiers && (['inspectionRate', 'appraisalRate', 'nonAppraisedInspectionRate'].includes(field) || (draft.reportFormat === 'Desktop' && field === 'nonAppraisalRate')) ? (
                                         <input id={`add-${field}`} readOnly value={subtotals[field].toFixed(2)} />

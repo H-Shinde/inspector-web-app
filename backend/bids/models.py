@@ -125,7 +125,7 @@ class Bid(models.Model):
     valueType = models.CharField(max_length=200, blank=True)
     valueDate = models.DateField(null=True, blank=True)
     intendedUse = models.CharField(max_length=300, blank=True)
-    intendedUser = models.CharField(max_length=200, blank=True)
+    intendedUser = models.CharField(max_length=250, blank=True)
     completionDays = models.PositiveIntegerField(null=True, blank=True)
     date = models.DateField(default=timezone.localdate)
 
@@ -191,7 +191,12 @@ class Bid(models.Model):
     def __str__(self):
         return f"{self.referenceNumber} — {self.businessName}"
 
+def default_intended_uses():
+    return ['Business Planning', 'Commercial Lending']
+
+
 class BidSettings(models.Model):
+    intendedUses = models.JSONField(default=default_intended_uses)
     cvRate = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(Decimal('0'))])
     bvRate = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(Decimal('0'))])
     owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)

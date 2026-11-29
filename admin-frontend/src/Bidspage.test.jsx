@@ -1,15 +1,19 @@
+import { getBidSettings } from './bidSettingsApi';
+jest.mock('./bidSettingsApi', () => ({ getBidSettings: jest.fn() }));
 import { createJob } from './jobsApi';
 jest.mock('./jobsApi', () => ({ createJob: jest.fn() }));
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Bidspage from './Bidspage';
-import { getBid, listBidInspectors, updateBid, decideBid, readBidAgreement } from './bidsApi';
+import { getBid, listBidInspectors, updateBid, decideBid, readBidAgreement, listClients } from './bidsApi';
 import { downloadAgreement, generateEngagementAgreement } from './engagementAgreement';
-jest.mock('./bidsApi', () => ({ getBid: jest.fn(), listBidInspectors: jest.fn(), updateBid: jest.fn(), decideBid: jest.fn(), readBidAgreement: jest.fn() }));
+jest.mock('./bidsApi', () => ({ getBid: jest.fn(), listBidInspectors: jest.fn(), updateBid: jest.fn(), decideBid: jest.fn(), readBidAgreement: jest.fn(), listClients: jest.fn() }));
 jest.mock('./engagementAgreement', () => ({ ...jest.requireActual('./engagementAgreement'), downloadAgreement: jest.fn(), generateEngagementAgreement: jest.fn() }));
 const bid = { id: 52, referenceNumber: 'BID-000052', appraisalType: 'Business Valuation (BV)', name: 'Avery', businessName: 'Example', status: 'Pending', totalBid: '1000.00', inspectorId: 7, inspector: 'Database Inspector', hasAgreement: true, engagementAgreement: 'BID-000052-engagement-agreement.pdf' };
 beforeEach(() => {
   jest.clearAllMocks(); createJob.mockResolvedValue({ id: 42, inspector: '', inspectorId: null }); sessionStorage.clear(); localStorage.clear();
   window.history.replaceState(null, '', '/Bidspage?bidId=52');
+  getBidSettings.mockResolvedValue({});
+  listClients.mockResolvedValue([]);
   getBid.mockResolvedValue(bid); listBidInspectors.mockResolvedValue([{ id: 7, name: 'Database Inspector' }, { id: 8, name: 'New Inspector' }]);
   updateBid.mockImplementation(async (id, values) => ({ ...bid, ...values }));
   decideBid.mockImplementation(async (id, status) => ({ ...bid, status }));
@@ -89,4 +93,31 @@ test('accepts a bid without an inspector and creates an unassigned job', async (
     expect(createJob).toHaveBeenCalledWith(52);
     expect(sessionStorage.getItem('acceptedJobs')).toBeNull();
   } finally { window.location = original; }
+});
+
+test('offers saved Intended Use options and preserves a legacy bid value during editing', async () => {
+  getBid.mockResolvedValue({ ...bid, intendedUse: 'Loan underwriting' });
+  getBidSettings.mockResolvedValue({ intendedUses: ['Business Planning', 'Commercial Lending', 'Estate Planning'] });
+  render(<Bidspage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Appraisal Details' }));
+  const select = screen.getByRole('combobox', { name: 'Intended Use' });
+  expect(select).toHaveValue('Loan underwriting');
+  fireEvent.change(select, { target: { value: 'Estate Planning' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await waitFor(() => expect(updateBid).toHaveBeenCalledWith(52, expect.objectContaining({ intendedUse: 'Estate Planning' })));
+});
+
+test('defaults Intended User to the client company and saves a company selected by typeahead', async () => {
+  getBid.mockResolvedValue({ ...bid, clientCompany: 'Example Co' });
+  listClients.mockResolvedValue([{ id: 3, name: 'Jordan', businessName: 'Lending Co' }]);
+  render(<Bidspage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Appraisal Details' }));
+  const intendedUser = screen.getByRole('combobox', { name: 'Intended User' });
+  expect(intendedUser).toHaveValue('Example Co');
+  fireEvent.change(intendedUser, { target: { value: 'Lending' } });
+  fireEvent.click(await screen.findByRole('option', { name: /Lending Co/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await waitFor(() => expect(updateBid).toHaveBeenCalledWith(52, expect.objectContaining({ intendedUser: 'Lending Co', clientCompany: 'Example Co' })));
 });

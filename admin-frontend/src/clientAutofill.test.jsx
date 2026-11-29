@@ -18,6 +18,12 @@ test('selecting a database client fills the bid client fields', async () => {
     fireEvent.change(search, { target: { value: 'ave' } });
     fireEvent.click(screen.getByRole('option', { name: /Avery/ }));
     expect(document.getElementById('add-clientCompany')).toHaveValue('Example Co');
+    const intendedUser = screen.getByRole('combobox', { name: 'Intended User' });
+    expect(intendedUser).toHaveValue('Example Co');
+    fireEvent.change(intendedUser, { target: { value: 'Example' } });
+    fireEvent.keyDown(intendedUser, { key: 'ArrowDown' });
+    fireEvent.keyDown(intendedUser, { key: 'Enter' });
+    expect(intendedUser).toHaveValue('Example Co');
     expect(document.getElementById('add-clientName')).toHaveValue('Avery');
     expect(document.getElementById('add-clientEmail')).toHaveValue('avery@example.com');
     expect(document.getElementById('add-clientZipCode')).toHaveValue('02108');

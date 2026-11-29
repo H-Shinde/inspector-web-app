@@ -1,3 +1,4 @@
+import { defaultIntendedUses } from './IntendedUseSelect';
 import { UpdateBadge } from './updates';
 import { useEffect, useRef, useState } from 'react';
 import useBidSettings from './useBidSettings';
@@ -37,6 +38,11 @@ export default function Settings() {
     const [rules, setRules] = useState(null);
     const [tables, setTables] = useState(tierTables);
     const [valuationRates, setValuationRates] = useState({ cvRate: '0.00', bvRate: '0.00' });
+    const [editedUses, setEditedUses] = useState(null);
+    const [newUse, setNewUse] = useState('');
+    const intendedUses = editedUses ?? data?.intendedUses ?? defaultIntendedUses;
+    const pendingUse = newUse.trim();
+    const canAddUse = pendingUse.length > 0 && !intendedUses.some((use) => use.toLowerCase() === pendingUse.toLowerCase());
     const [type, setType] = useState('Machinery & Equipment (M&E)');
     const machinery = type === 'Machinery & Equipment (M&E)';
     const rateKey = type === 'Calculation Valuation' ? 'cvRate' : 'bvRate';
@@ -58,6 +64,8 @@ export default function Settings() {
         .filter(({ field }) => machinery || ['completionDays', 'discount', 'rushDiscount', 'consolidationFee'].includes(field))
         .filter(({ field }) => type !== 'Machinery & Equipment (M&E)' || field !== 'additionalCharges')
         .map((entry) => ({ ...entry, label: displayLabel(entry.field, entry.label), checkbox: entry.checkbox || checkboxFields.includes(entry.field) }));
+    const otherIndex = fields.findIndex(({ field }) => field === 'other');
+    fields.splice(otherIndex === -1 ? fields.length : otherIndex + 1, 0, { field: 'intendedUses', label: 'Intended Use options' });
     const update = (field, changes) => {
         setNotice('');
         setRules((previous) => {
@@ -72,7 +80,17 @@ export default function Settings() {
         event.preventDefault();
         if (saving.current) return;
         saving.current = true; setBusy(true); setSaveError(''); setNotice('');
-        try { const result = await saveBidSettings(rules, tables, valuationRates); setData(result); setNotice('Bid calculation settings saved.'); }
+        const nextUses = canAddUse ? [...intendedUses, pendingUse] : intendedUses;
+        const usesChanged = editedUses !== null || canAddUse;
+        try {
+            const result = usesChanged
+                ? await saveBidSettings(rules, tables, valuationRates, nextUses)
+                : await saveBidSettings(rules, tables, valuationRates);
+            setData(result);
+            setEditedUses(null);
+            setNewUse('');
+            setNotice(usesChanged ? 'Settings saved.' : 'Bid calculation settings saved.');
+        }
         catch (error) { setSaveError(error.message); }
         finally { saving.current = false; setBusy(false); }
     };
@@ -102,8 +120,8 @@ export default function Settings() {
             {menuOpen && <div className="hamburger_dropdown"><a className="dropdown_link dropdown_link_selected" href="/Settings" aria-current="page">Settings</a><LogoutButton /></div>}
         </nav>
         <main className="main_content">
-            <header className="table_header"><div><h1>Settings</h1><p>Configure how fields contribute to your bid totals.</p></div></header>
-            <p>These settings apply to your new bids. Existing bids keep their original calculation rules.</p>
+            <header className="table_header"><div><h1>Settings</h1><p>Manage Intended Use options and bid calculation rules.</p></div></header>
+            <p>New bids use the current calculation rules. Existing bids keep their original calculation rules.</p>
             {loading && <p role="status">Loading settings…</p>}
             {error && <p role="alert">{error} <button type="button" onClick={retry}>Retry</button></p>}
             {!loading && !error && rules && <><ValidatedForm onSubmit={save} aria-label="Bid calculation settings">
@@ -127,6 +145,27 @@ export default function Settings() {
                     <div className="settings_rule_grid">
                         {!machinery && <div className="settings_rule_card settings_rule_active"><h3>{rateLabel}</h3><div className="settings_rule_controls"><label htmlFor="valuation-default-rate">Default rate ($)<input id="valuation-default-rate" aria-label={rateLabel} type="number" min="0" max="1000000" step="0.01" required value={valuationRates[rateKey]} onChange={event => { setValuationRates({ ...valuationRates, [rateKey]: event.target.value }); setNotice(''); }} /></label></div></div>}
                         {fields.map(({ field, label }) => {
+                            if (field === 'intendedUses') return <section key={field} className="settings_rule_card settings_rule_active" aria-labelledby="intended-use-settings">
+                                <h3 id="intended-use-settings">{label}</h3>
+                                {intendedUses.length ? <ul className="intended_use_options">{intendedUses.map((use) => (
+                                    <li key={use}>
+                                        <span>{use}</span>
+                                        <button type="button" className="bid_back_button" aria-label={`Remove ${use}`} onClick={() => {
+                                            setEditedUses(intendedUses.filter((option) => option !== use));
+                                            setNotice('');
+                                        }}>Remove</button>
+                                    </li>
+                                ))}</ul> : <p>No options configured.</p>}
+                                <label htmlFor="settings-new-intended-use">New intended use</label>
+                                <div className="intended_use_controls">
+                                    <input id="settings-new-intended-use" value={newUse} maxLength={300}
+                                        onChange={(event) => { setNewUse(event.target.value); setNotice(''); }} />
+                                    <button type="button" className="bid_form_cancel" disabled={!canAddUse} onClick={() => {
+                                        setEditedUses([...intendedUses, pendingUse]);
+                                        setNewUse('');
+                                    }}>Add option</button>
+                                </div>
+                            </section>;
                             if (field === 'completionDays') return <div key={field} className="settings_rule_card settings_rule_active">
                                 <h3>{label}</h3>
                                 <div className="settings_rule_controls">

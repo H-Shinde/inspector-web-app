@@ -91,3 +91,15 @@ test('M&E desktop appraisals do not show Total Inspected Items', async () => {
     fireEvent.change(screen.getByLabelText('Report Format'), { target: { value: 'Onsite' } });
     expect(screen.getByLabelText('Total Inspected Items')).toBeInTheDocument();
 });
+test('loads saved Intended Use options on Add Bid', async () => {
+    getBidSettings.mockResolvedValue({
+        rules: defaultCalculationRules,
+        intendedUses: ['Business Planning', 'Commercial Lending', 'Estate Planning'],
+    });
+    render(<AddBidpage />);
+    await screen.findByRole('option', { name: 'Estate Planning' });
+    const select = screen.getByRole('combobox', { name: 'Intended Use' });
+    expect(select).toHaveValue('');
+    fireEvent.change(select, { target: { value: 'Estate Planning' } });
+    expect(select).toHaveValue('Estate Planning');
+});

@@ -24,6 +24,7 @@ async function openAdd() {
     render(<Clients />);
     await screen.findByText('Database Client');
     fireEvent.click(screen.getByRole('button', { name: '+ Add Client' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: ' New Client ' } });
 }
 test('loads server records and opens details by server ID without browser records', async () => {
@@ -38,7 +39,7 @@ test('creates a client with server fields and updates the table only after succe
     await openAdd();
     expect(screen.queryByLabelText('Status')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Total Bids')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'ny' } });
+    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'NY' } });
     fireEvent.change(screen.getByLabelText('ZIP'), { target: { value: '10001' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Client' }));
     await screen.findByText('New Client');

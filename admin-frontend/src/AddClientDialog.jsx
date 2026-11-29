@@ -7,7 +7,7 @@ import { detailFields, newClient } from './clientData';
 export default function AddClientDialog({ onCreated, onClose, client: existing }) {
     const dialog = useRef(null);
     const saving = useRef(false);
-    const [draft, setDraft] = useState(() => existing ? Object.fromEntries(detailFields.map(([field]) => [field, existing[field] || ''])) : newClient);
+    const [draft, setDraft] = useState(() => existing ? Object.fromEntries(detailFields.map(([field]) => [field, existing[field] || ''])) : newClient());
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     useEffect(() => { dialog.current.showModal(); }, []);
