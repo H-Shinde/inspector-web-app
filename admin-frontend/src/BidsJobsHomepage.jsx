@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import 'datatables.net-dt/css/dataTables.dataTables.css';
 import { FaTrash, FaFilePdf } from "react-icons/fa";
 import TableFilter from './Tablefilter';
-import './TableFilter.css';
+import './Tablefilter.css';
 
 DataTable.use(DT);
 function Homepage({ navigate = (url) => window.location.assign(url) }) {

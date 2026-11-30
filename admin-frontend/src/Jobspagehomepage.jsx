@@ -14,8 +14,8 @@ import 'datatables.net-responsive-dt';
 import { useEffect, useRef, useState } from 'react';
 import 'datatables.net-dt/css/dataTables.dataTables.css';
 import { FaTrash, FaCheck } from "react-icons/fa";
-import TableFilter from './TableFilter';
-import './TableFilter.css';
+import TableFilter from './Tablefilter';
+import './Tablefilter.css';
 
 DataTable.use(DT);
 

@@ -1,0 +1,50 @@
+services:
+  backend:
+    build:
+      context: ../..
+      dockerfile: deployment/droplet/Dockerfile
+      target: backend
+    env_file: .env
+    volumes:
+      - ./data:/var/lib/inspector
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os
+          from urllib.request import Request, urlopen
+          request = Request("http://127.0.0.1:8000/api/auth/csrf/", headers={
+              "Host": os.environ["ADMIN_DOMAIN"],
+              "X-Forwarded-Proto": "https",
+          })
+          with urlopen(request, timeout=3) as response:
+              assert response.status == 200
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  proxy:
+    build:
+      context: ../..
+      dockerfile: deployment/droplet/Dockerfile
+      target: proxy
+    environment:
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?Set ADMIN_DOMAIN in .env}
+      INSPECTOR_DOMAIN: ${INSPECTOR_DOMAIN:?Set INSPECTOR_DOMAIN in .env}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

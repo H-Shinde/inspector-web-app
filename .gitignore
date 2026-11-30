@@ -26,3 +26,8 @@ dist-ssr
 
 # Local Python environment
 .venv/
+
+# Droplet runtime configuration and data
+/deployment/droplet/.env
+/deployment/droplet/data/
+/backend/staticfiles/

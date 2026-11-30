@@ -1,4 +1,4 @@
-import { parseCsv } from './itemCsv';
+import { parseCsv } from './Itemcsv';
 import { bidSections } from './bidSections';
 
 const normalize = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
