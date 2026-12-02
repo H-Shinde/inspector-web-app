@@ -4,8 +4,9 @@ import LogoutButton from './LogoutButton';
 import { useEffect, useState } from 'react';
 import navLogo from './bison_logo_nav.png';
 import { detailFields } from './clientData';
-import { listClients } from './bidsApi';
+import { deleteClient, listClients } from './bidsApi';
 import AddClientDialog from './AddClientDialog';
+import DeleteContactDialog from './DeleteContactDialog';
 import './Clientspage.css';
 
 export default function Clientspage() {
@@ -15,6 +16,7 @@ export default function Clientspage() {
     useRecordSeen('client', client?.id);
     const [menuOpen, setMenuOpen] = useState(false);
     const [adding, setAdding] = useState(false);
+    const [deleting, setDeleting] = useState(null);
     const [notice, setNotice] = useState('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -46,6 +48,7 @@ export default function Clientspage() {
         <header className="bid_page_header"><div className="bid_details_toolbar">
             <a href="/Clients" className="bid_back_button">← Back</a>
             <h1 className="bidspage_header">Client Information</h1>
+            {client && <button type="button" className="bid_form_delete" disabled={loading || !!error} onClick={() => setDeleting(client)}>Delete Client</button>}
             <button type="button" className="bid_add_button" disabled={loading || !!error} onClick={() => setAdding(true)}>+ Add Client</button>
         </div></header>
         <div className="client_information_layout"><div className="client_information_content">
@@ -67,6 +70,13 @@ export default function Clientspage() {
             window.history.replaceState(null, '', `/Clientspage?clientId=${client.id}`);
             setAdding(false); setNotice('Client has been added.');
         }} />}
+        {deleting && <DeleteContactDialog title="Delete Client" name={deleting.name}
+            description="Existing bids and jobs retain their saved client information."
+            onDelete={() => deleteClient(deleting.id)} onCancel={() => setDeleting(null)}
+            onDeleted={() => {
+                setDeleting(null);
+                window.location.href = '/Clients';
+            }} />}
         <footer className="bid_page_footer" />
     </div>;
 }

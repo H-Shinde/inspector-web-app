@@ -1,4 +1,4 @@
-import { resendInspectorInvitation } from './inspectorApi';
+import { deleteInspector, resendInspectorInvitation, updateInspector } from './inspectorApi';
 import { useUpdatesRefresh } from './updates';
 import { RecordUpdateBadge } from './updates';
 import { UpdateBadge } from './updates';
@@ -7,14 +7,14 @@ import { useEffect, useRef, useState } from 'react';
 import DataTable from 'datatables.net-react';
 import DT from 'datatables.net-dt';
 import 'datatables.net-dt/css/dataTables.dataTables.css';
-import { FaEnvelope } from 'react-icons/fa';
+import { FaEnvelope, FaTrash } from 'react-icons/fa';
 import navLogo from './bison_logo_nav.png';
 import './inspector.css';
 import { inspectorFields } from './inspectorFields';
 import { selectGlobalInspector } from './inspectorSelection';
 import useInspectorDirectory from './useInspectorDirectory';
 import InspectorDialog from './InspectorDialog';
-import { updateInspector } from './inspectorApi';
+import DeleteContactDialog from './DeleteContactDialog';
 
 DataTable.use(DT);
 
@@ -30,11 +30,12 @@ const columns = [
 ];
 const ACTIONS_COLUMN = fields.length + 1;
 
-function InspectorActions({ row, onInvite, onMessage, onRate, busy }) {
+function InspectorActions({ row, onInvite, onMessage, onRate, onDelete, busy }) {
     return <div className="action_buttons">
         {!row.isRegistered && <button type="button" disabled={busy || !row.is_active} title="Resend invitation" aria-label={`Resend invitation to ${row.email}`} onClick={() => onInvite(row)}>Resend invite</button>}
         <button type="button" title="Message inspector" aria-label={`Message ${row.name}`} onClick={() => onMessage(row)}><FaEnvelope /></button>
         <button type="button" disabled={busy} title="Rate inspector" aria-label={`Rate ${row.name}`} onClick={() => onRate(row)}><span aria-hidden="true">★</span></button>
+        <button type="button" disabled={busy} title="Delete inspector" aria-label={`Delete ${row.name || row.email}`} onClick={() => onDelete(row)}><FaTrash aria-hidden="true" /></button>
     </div>;
 }
 
@@ -57,7 +58,10 @@ export default function Inspector() {
             openRow(event);
         }
     };
-    const { inspectors: rows, loading, error, reload } = useInspectorDirectory(true);
+    const { inspectors: rows, setInspectors, loading, error, reload } = useInspectorDirectory(true);
+    const [deleting, setDeleting] = useState(null);
+    const [deleteNotice, setDeleteNotice] = useState('');
+    const askDelete = (inspector) => { setDeleteNotice(''); setDeleting(inspector); };
     useUpdatesRefresh('inspector', reload);
     const [menuOpen, setMenuOpen] = useState(false);
     const [adding, setAdding] = useState(false);
@@ -109,6 +113,7 @@ export default function Inspector() {
             <main className="main_content">
                 <div className="table_header"><div><h1>Inspectors</h1><p>Manage inspectors and their service locations.</p></div></div>
                 {invitationNotice && <p role="status">{invitationNotice}</p>}
+                {deleteNotice && <p role="status">{deleteNotice}</p>}
                 {invitationError && <p role="alert">{invitationError}</p>}
                 {loading && <p role="status">Loading inspectors…</p>}
                 {ratingError && <p role="alert">{ratingError}</p>}
@@ -119,7 +124,7 @@ export default function Inspector() {
                     </div>
                     <div className="bids_table_container" onClick={openRow} onKeyDown={handleRowKeyDown}>
                         <DataTable ref={table} data={rows} columns={columns} className="bids_table"
-                            slots={{ 1: (data, type, row) => <span>{row.name}{!row.isRegistered && <small style={{ display: 'block' }}>Invitation pending</small>}<RecordUpdateBadge kind="inspector" id={row.id} /></span>, [ACTIONS_COLUMN]: (data, type, row) => <InspectorActions row={row} busy={ratingBusy || invitationBusy} onInvite={resend} onRate={(inspector) => { setSelectedRating(inspector.rating || 0); setRatingError(''); setRatingTarget(inspector); }}
+                            slots={{ 1: (data, type, row) => <span>{row.name}{!row.isRegistered && <small style={{ display: 'block' }}>Invitation pending</small>}<RecordUpdateBadge kind="inspector" id={row.id} /></span>, [ACTIONS_COLUMN]: (data, type, row) => <InspectorActions row={row} busy={ratingBusy || invitationBusy} onInvite={resend} onDelete={askDelete} onRate={(inspector) => { setSelectedRating(inspector.rating || 0); setRatingError(''); setRatingTarget(inspector); }}
                                 onMessage={(inspector) => {
                                     selectGlobalInspector(inspector.id);
                                     window.location.href = `/Messaging?inspectorId=${encodeURIComponent(inspector.id)}`;
@@ -158,9 +163,22 @@ export default function Inspector() {
                             <dt>{label}</dt><dd>{viewedInspector[field] === '' || viewedInspector[field] == null ? 'Not provided' : field === 'distance' ? `${viewedInspector[field]} miles` : String(viewedInspector[field])}</dd>
                         </div>)}
                     </dl>
-                    <div className="actions"><button type="button" className="bid_form_cancel" onClick={closeDetails}>Close</button><button type="button" className="bid_form_save" onClick={() => { setEditing(viewedInspector); closeDetails(); }}>Edit Inspector</button></div>
+                    <div className="actions">
+                        <button type="button" className="bid_form_cancel" onClick={closeDetails}>Close</button>
+                        <button type="button" className="bid_form_delete" onClick={() => { askDelete(viewedInspector); closeDetails(); }}>Delete Inspector</button>
+                        <button type="button" className="bid_form_save" onClick={() => { setEditing(viewedInspector); closeDetails(); }}>Edit Inspector</button>
+                    </div>
                 </>}
             </dialog>
+            {deleting && <DeleteContactDialog title="Delete Inspector" name={deleting.name || deleting.email}
+                description="Deleting this inspector also removes their messages."
+                onDelete={() => deleteInspector(deleting.id)} onCancel={() => setDeleting(null)}
+                onDeleted={() => {
+                    setInspectors((previous) => previous.filter((row) => row.id !== deleting.id));
+                    setDeleting(null);
+                    setDeleteNotice('Inspector has been deleted.');
+                    reload();
+                }} />}
             {(adding || editing) && <InspectorDialog inspector={editing} onClose={() => { setAdding(false); setEditing(null); }} onSaved={(saved) => { setAdding(false); setEditing(null); reload(); if (saved.invitationDelivery) setInvitationNotice(invitationMessage(saved)); }} />}
             <footer className="bid_page_footer" />
         </div>

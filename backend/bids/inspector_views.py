@@ -135,7 +135,7 @@ def inspector_detail(request, pk):
     try:
         inspector.delete()
     except ProtectedError:
-        return JsonResponse({'error': 'This inspector is assigned to bids. Mark them inactive instead.'}, status=409)
+        return JsonResponse({'error': 'This inspector is assigned to a bid or job. Set their status to inactive to remove them from assignment options.'}, status=409)
     return JsonResponse({'deleted': True})
 
 
