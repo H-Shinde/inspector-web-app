@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import Jobspage from './Jobspage';
-import { getJob, updateJob } from './jobsApi';
-jest.mock('./jobsApi', () => ({ getJob: jest.fn(), listJobs: jest.fn(), updateJob: jest.fn() }));
+import { getJob, listJobDocuments, updateJob } from './jobsApi';
+jest.mock('./jobsApi', () => ({ ...jest.requireActual('./jobsApi'), getJob: jest.fn(), listJobs: jest.fn(), listJobDocuments: jest.fn(), updateJob: jest.fn() }));
 jest.mock('./useInspectorDirectory', () => () => ({ inspectors: [{ id: 7, name: 'Database Inspector', distanceMiles: 2 }], loading: false, error: '' }));
 jest.mock('./SendJobToInspector', () => () => null);
 jest.mock('./ItemImage', () => () => null);
@@ -28,14 +28,29 @@ beforeEach(() => {
     Object.defineProperty(global, 'crypto', { configurable: true, value: { randomUUID: () => 'new-item-id' } });
 });
 async function open() { render(<Jobspage />); await screen.findByDisplayValue('Contact'); }
+test('opens saved agreements and inspection request history from the Documents sidebar', async () => {
+    listJobDocuments.mockResolvedValue({
+        hasAgreement: true,
+        documents: [{ id: 3, createdAt: '2026-12-02T20:00:00Z', email: { to: 'inspector@example.com', subject: 'Inspection request', body: 'Please review the job.' } }],
+    });
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Documents' }));
+    const agreement = await screen.findByRole('region', { name: 'Engagement agreement' });
+    expect(within(agreement).getByRole('link', { name: 'View PDF' })).toHaveAttribute('href', '/api/jobs/42/documents/agreement/');
+    const history = screen.getByRole('region', { name: 'Inspection request history' });
+    expect(within(history).getByRole('link', { name: 'Download PDF' })).toHaveAttribute('href', '/api/jobs/42/documents/3/');
+    fireEvent.click(within(history).getByText('View generated email'));
+    expect(within(history).getByText('Please review the job.')).toBeVisible();
+});
 test('loads the server job instead of browser demo data', async () => {
     sessionStorage.setItem('availableJobs', JSON.stringify([{ id: 42, name: 'Stale browser job' }]));
     await open();
     expect(getJob).toHaveBeenCalledWith('42', expect.anything());
     expect(screen.queryByDisplayValue('Stale browser job')).not.toBeInTheDocument();
-    expect(screen.getByDisplayValue('client@example.com')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Financing')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('1250.00')).toBeInTheDocument();
+    const information = within(screen.getByRole('region', { name: 'Job Information' }));
+    expect(within(information.getByRole('region', { name: 'Client Information' })).getByLabelText('Client email')).toHaveValue('client@example.com');
+    expect(within(information.getByRole('region', { name: 'Appraisal Details' })).getByLabelText('Intended use')).toHaveValue('Financing');
+    expect(within(information.getByRole('region', { name: 'Pricing' })).getByLabelText('Total bid')).toHaveValue('1250.00');
 });
 test('saves numeric section edits sequentially with current revisions', async () => {
     await open(); fireEvent.click(screen.getByRole('button', { name: 'Valuation & Fees' }));
@@ -54,7 +69,8 @@ test('assigns a database inspector on the job', async () => {
     await waitFor(() => expect(updateJob).toHaveBeenCalledWith(42, { inspectorId: 7, revision: 0 }));
 });
 test('warns before saving an excess quantity and blocks the save with an error', async () => {
-    saved.expectedItemCount = 5;
+    saved.expectedItemCount = 8;
+    saved.expectedAppraisedItemCount = 5;
     saved.items = [{ itemId: 'existing', name: 'Desk', qty: '3' }];
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Items' }));
@@ -64,12 +80,13 @@ test('warns before saving an excess quantity and blocks the save with an error',
     fireEvent.change(dialog.getByLabelText('Quantity'), { target: { value: '3' } });
     expect(dialog.getByRole('status')).toHaveTextContent('The bid limit is 5');
     fireEvent.click(dialog.getByRole('button', { name: 'Add item' }));
-    expect(dialog.getByRole('alert')).toHaveTextContent('A total of 6 exceeds the bid limit of 5');
+    expect(dialog.getByRole('alert')).toHaveTextContent('A total of 6 appraised units exceeds the bid limit of 5');
     expect(updateJob).not.toHaveBeenCalled();
-    fireEvent.change(dialog.getByLabelText('Quantity'), { target: { value: '2' } });
+    fireEvent.change(dialog.getByLabelText('Appraised'), { target: { value: 'no' } });
     expect(dialog.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(dialog.getByRole('button', { name: 'Add item' }));
     await waitFor(() => expect(updateJob).toHaveBeenCalledTimes(1));
+    expect(updateJob.mock.calls[0][1].items[1]).toMatchObject({ qty: '3', appraised: false });
 });
 test('adds an item through Django and closes only after success', async () => {
     await open(); fireEvent.click(screen.getByRole('button', { name: 'Items' }));

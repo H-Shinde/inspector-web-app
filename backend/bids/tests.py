@@ -50,12 +50,14 @@ class BidApiTests(TestCase):
         self.assertEqual(response.status_code, 201, response.content)
         return response.json()
 
-    def test_create_uses_database_id_reference_owner_and_total(self):
+    def test_create_assigns_reference_owner_and_total(self):
         result = self.send(data={**self.payload, 'referenceNumber': 'FAKE', 'totalBid': '1', 'owner': self.other.pk, 'status': 'Accepted'}).json()
         record = Bid.objects.get(pk=result['id'])
         self.assertEqual(record.owner, self.user)
         self.assertEqual(record.status, 'Pending')
-        self.assertEqual(result['referenceNumber'], f'BID-{record.pk:06d}')
+        self.assertEqual(result['referenceNumber'], record.referenceNumber)
+        self.assertRegex(result['referenceNumber'], r'^\d{2}02001$')
+        self.assertNotIn('referenceCode', result)
         self.assertEqual(Decimal(result['totalBid']), Decimal('1400'))
 
     def test_list_and_inspector_choices_are_scoped_to_owner(self):

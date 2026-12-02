@@ -45,8 +45,6 @@ export default function Settings() {
     const canAddUse = pendingUse.length > 0 && !intendedUses.some((use) => use.toLowerCase() === pendingUse.toLowerCase());
     const [type, setType] = useState('Machinery & Equipment (M&E)');
     const machinery = type === 'Machinery & Equipment (M&E)';
-    const rateKey = type === 'Calculation Valuation' ? 'cvRate' : 'bvRate';
-    const rateLabel = type === 'Calculation Valuation' ? 'CV Rate' : 'BV Rate';
     const [busy, setBusy] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
     const [restoreType, setRestoreType] = useState(null);
@@ -143,7 +141,21 @@ export default function Settings() {
                         <button type="button" className="bid_form_cancel" onClick={() => { setTables(data.tierDefaults || tierTables); setNotice('Tier defaults restored. Click Save Settings to save.'); }}>Restore tier rate defaults</button>
                     </section>}
                     <div className="settings_rule_grid">
-                        {!machinery && <div className="settings_rule_card settings_rule_active"><h3>{rateLabel}</h3><div className="settings_rule_controls"><label htmlFor="valuation-default-rate">Default rate ($)<input id="valuation-default-rate" aria-label={rateLabel} type="number" min="0" max="1000000" step="0.01" required value={valuationRates[rateKey]} onChange={event => { setValuationRates({ ...valuationRates, [rateKey]: event.target.value }); setNotice(''); }} /></label></div></div>}
+                        <section className="settings_rule_card settings_rule_active" aria-labelledby="valuation-default-rates">
+                            <h3 id="valuation-default-rates">Default valuation rates</h3>
+                            <div className="settings_rule_controls">
+                                {Object.entries({ cvRate: 'CV Rate', bvRate: 'BV Rate' }).map(([key, label]) => (
+                                    <div key={key}>
+                                        <label htmlFor={`valuation-default-${key}`}><span>{label} ($)</span>
+                                            <input id={`valuation-default-${key}`} aria-label={label} type="number" min="0" max="1000000" step="0.01" required value={valuationRates[key]} onChange={(event) => {
+                                                setValuationRates({ ...valuationRates, [key]: event.target.value });
+                                                setNotice('');
+                                            }} />
+                                        </label>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
                         {fields.map(({ field, label }) => {
                             if (field === 'intendedUses') return <section key={field} className="settings_rule_card settings_rule_active" aria-labelledby="intended-use-settings">
                                 <h3 id="intended-use-settings">{label}</h3>

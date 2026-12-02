@@ -26,14 +26,14 @@ export const bidSections = [
     ]],
     ['Appraisal Rates', [
         ['tier', 'Tier', 'tier'],
-        ['totalInspectedItems', '# of Appraised Items', 'number'],
-        ['totalNonInspectedItems', '# of Non-Appraised Items', 'number'],
+        ['totalInspectedItems', '# of Inspected Items', 'number'],
+        ['totalNonInspectedItems', '# of Inspected Items', 'number'],
         ['appraisalRate', 'Appraisal Rate', 'number'],
-        ['nonAppraisalRate', 'Flat Value per Non-Appraised Item', 'number'],
+        ['nonAppraisalRate', 'Non-Inspected Appraisal Rate', 'number'],
     ]],
     ['Inspection Fees', [
         ['inspectionRate', 'Inspection Rate', 'number'],
-        ['nonAppraisedInspectionRate', 'Non-Appraised Inspection Rate', 'number'],
+        ['nonAppraisedInspectionRate', 'Flat Value Inspection Rate', 'number'],
         ['meNote', 'M&E Note', 'textarea'],
     ]],
     ['Pricing', [
@@ -55,6 +55,14 @@ const machineryFields = new Set([
 ]);
 
 export function getBidSections(appraisalType, reportFormat) {
+    if (appraisalType === 'Business Valuation (BV)' || appraisalType === 'Calculation Valuation') {
+        const rateLabel = appraisalType === 'Calculation Valuation' ? 'CV Rate' : 'BV Rate';
+        return bidSections.map(([title, fields]) => [title, title === 'Pricing'
+            ? [['bidAmount', rateLabel, 'number'], ...fields.flatMap((entry) => entry[0] === 'discount'
+                ? [entry, ['additionalCharges', 'Additional Charges', 'number']]
+                : [entry])]
+            : fields]);
+    }
     const sections = appraisalType === 'Machinery & Equipment (M&E)' ? bidSections.map(([title, fields]) => [title,
         [...fields.filter(([field]) => machineryFields.has(field))]
             .map(([field, label, type]) => [field, field === 'bidAmount' ? 'M&E Bid' : field === 'city' ? 'Business City' : field === 'discount' ? 'PDF Discount' : label, type]),
@@ -74,6 +82,6 @@ export function getNewBidSections(appraisalType, reportFormat) {
     if (!['Business Valuation (BV)', 'Calculation Valuation'].includes(appraisalType)) return sections;
     return sections.filter(([title]) => !['Asset Valuation', 'Inspection Fees', 'Appraisal Rates'].includes(title))
         .map(([title, fields]) => [title, title === 'Pricing'
-            ? [['bidAmount', appraisalType === 'Calculation Valuation' ? 'CV Rate' : 'BV Rate', 'number'], ...fields.filter(([field]) => !['total', 'totalAppraisal'].includes(field))]
+            ? fields.filter(([field]) => !['total', 'totalAppraisal'].includes(field))
             : fields]);
 }

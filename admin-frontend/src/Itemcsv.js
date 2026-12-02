@@ -4,6 +4,8 @@ import { fieldError } from './fieldValidation';
 
 const ALIASES = {
     name: ['name', 'itemname', 'item', 'asset', 'assetname', 'description'],
+    qty: ['qty', 'quantity'],
+    appraised: ['appraised', 'isappraised'],
     type: ['type', 'itemtype', 'category'],
     make: ['make', 'manufacturer', 'brand'],
     model: ['model', 'modelnumber'],
@@ -61,6 +63,13 @@ export function csvToItems(text) {
         if (item.name) {
             const error = fieldError('year', item.year);
             if (error) throw new Error(`CSV row ${items.length + skipped + 2}: ${error}`);
+            if (item.appraised !== undefined) {
+                const value = item.appraised.toLowerCase();
+                if (!['yes', 'no', 'true', 'false', '1', '0'].includes(value)) {
+                    throw new Error(`CSV row ${items.length + skipped + 2}: Enter Yes or No for Appraised.`);
+                }
+                item.appraised = ['yes', 'true', '1'].includes(value);
+            }
             items.push(item);
         } else skipped++;
     }

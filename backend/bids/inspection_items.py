@@ -39,6 +39,10 @@ def current_job_items(job):
     return merge_inspection_items(job.items, job.inspectionParts)
 
 
+def non_appraised_item_ids(items):
+    return {str(item.get('itemId') or f'item-{index}') for index, item in enumerate(items) if item.get('appraised') is False}
+
+
 def validate_unique_serial_numbers(items, serial_field):
     seen = set()
     for item in items:
@@ -51,11 +55,12 @@ def validate_unique_serial_numbers(items, serial_field):
         seen.add(normalized)
 
 
-def inspection_quantity(parts):
+def inspection_quantity(parts, *, appraised_only=False):
     total = 0
     for part in parts:
         quantity = str(part.get('qty') or '').strip()
         if not quantity.isascii() or not quantity.isdigit() or int(quantity) < 1:
             raise ValueError('Enter a positive whole-number quantity for every item.')
-        total += int(quantity)
+        if not appraised_only or part.get('appraised', True):
+            total += int(quantity)
     return total

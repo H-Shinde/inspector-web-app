@@ -196,6 +196,34 @@
 .job_combined_group { padding: 20px 0; border-top: 1px solid #C8D4E0; }
 .job_combined_group h3 { margin: 0 0 12px; color: #334155; font-size: 16px; }
 .job_combined_group .fieldsframe { margin-top: 16px; }
+.job_document_history { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.job_document_history li { min-width: 0; padding: 16px; border: 1px solid #C8D4E0; border-radius: 8px; }
+.job_document_history h4 { margin: 0 0 4px; }
+.job_document_history time { color: #526477; font-size: 14px; }
+.job_document_links { display: flex; flex-wrap: wrap; gap: 8px; }
+.job_document_links .job_document_action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid #B7CFDE;
+    border-radius: 8px;
+    background: white;
+    color: #005581;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.job_document_links .job_document_action:hover { background: #F0F5F9; }
+.job_document_links .job_document_action_primary { border-color: #005581; background: #005581; color: white; }
+.job_document_links .job_document_action_primary:hover { border-color: #004467; background: #004467; }
+.job_document_links .job_document_action:focus-visible { outline: 2px solid #005581; outline-offset: 3px; }
+.job_document_history .job_document_links { margin: 12px 0; }
+.job_document_history summary { cursor: pointer; }
+.job_document_history dd { margin: 0 0 8px; overflow-wrap: anywhere; }
+.job_document_email_body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .job_combined_group .job_items_section .fieldsframe textarea {
     width: 100%;
     padding: 10px 12px;

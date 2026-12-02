@@ -25,6 +25,7 @@
 }
 .add_bid_page .add_bid_pricing_section .add_bid_checkbox label { margin: 0; flex: none; }
 .add_bid_page .add_bid_pricing_section .add_bid_checkbox input[type="checkbox"] { margin: 0; flex: none; }
+.add_bid_page .add_bid_pricing_section .add_bid_checkbox .add_bid_rush_fee { margin-inline-start: auto; width: clamp(5.5rem, 36%, 11rem); }
 .add_bid_page .add_bid_pricing_section input[readonly] { border-color: transparent; background: transparent; }
 .add_bid_pricing_section .add_bid_meNote textarea { grid-column: 1 / -1; width: 100%; box-sizing: border-box; }
 .add_bid_page .add_bid_pricing_section .add_bid_totalBid {
@@ -42,7 +43,9 @@
 .add_bid_section select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #C8D4E0; border-radius: 6px; background: #F8FAFC; color: #1F2937; font: inherit; font-size: 14px; }
 .add_bid_section select:focus-visible { outline: 2px solid #005581; outline-offset: 2px; }
 .add_bid_page .add_bid_checkbox { flex-direction: row; align-items: center; gap: 12px; padding-top: 28px; }
+.add_bid_page .add_bid_asset_valuation .add_bid_checkbox { flex-direction: column; text-align: center; }
 .add_bid_page .add_bid_checkbox input { width: 20px; min-height: 20px; height: 20px; flex-shrink: 0; cursor: pointer; accent-color: #005581; }
+.add_bid_checkbox_value { margin-inline-start: auto; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .add_bid_pricing_help { margin: 16px 0 0; color: #64748B; font-size: 13px; }
 .add_bid_page input[readonly] { font-weight: 600; cursor: default; }
 @media (max-width: 760px) { .add_bid_section_fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

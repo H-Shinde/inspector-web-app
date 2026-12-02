@@ -1,6 +1,7 @@
 import ClientTypeahead from './ClientTypeahead';
 import useBidSettings from './useBidSettings';
 import IntendedUseSelect from './IntendedUseSelect';
+import BidTypeSelect from './BidTypeSelect';
 import { useRecordSeen } from './updates';
 import { UpdateBadge } from './updates';
 import StateSelect from './StateSelect';
@@ -212,6 +213,9 @@ function Bidspage({ onChange }) {
                     ) : field === 'intendedUser' && editDraft ? (
                         <ClientTypeahead id="view-intendedUser" clients={clients ?? []} loading={!clients} disabled={busy} company value={editDraft[field]}
                             onChange={(value) => changeField(field, value)} />
+                    ) : editDraft && ['propertyType', 'valueType'].includes(field) ? (
+                        <BidTypeSelect field={field} id={`view-${field}`} disabled={busy} value={editDraft[field]}
+                            onChange={(event) => changeField(field, event.target.value)} />
                     ) : inputType === 'tier' ? <select id={`view-${field}`} disabled={!editDraft || busy} value={(editDraft || bid)?.[field] || (editDraft || bid)?.tier || 1} onChange={(event) => changeField(field, event.target.value)}>{[1,2,3,4,5].map((tier) => <option key={tier} value={tier}>Tier {tier}</option>)}</select>
                     : inputType === 'appraisalType' ? <select id={`view-${field}`} disabled={!editDraft || busy} value={reportSelection(editDraft || bid)} onChange={(event) => setEditDraft({ ...editDraft, ...reportFields(event.target.value) })}>
                         <option value="">Select appraisal type</option>

@@ -11,6 +11,13 @@ test('creates bids with cookie authentication, CSRF, and only editable fields', 
 test('M&E payload retains Rush and PDF discount', () => {
   expect(bidPayload({ appraisalType: 'Machinery & Equipment (M&E)', bidAmount: '1000', discount: '100', rush: true, inspectorId: 7 })).toEqual({ appraisalType: 'Machinery & Equipment (M&E)', bidAmount: '1000', discount: '100', rush: true });
 });
+test.each(['Calculation Valuation', 'Business Valuation (BV)'])(
+  'retains a per-bid rate in the %s payload',
+  (appraisalType) => {
+    expect(bidPayload({ appraisalType, bidAmount: '900.50', additionalCharges: '25.50' }))
+      .toEqual({ appraisalType, bidAmount: '900.50', additionalCharges: '25.50' });
+  }
+);
 test('uploads PDFs as multipart without manually setting Content-Type', async () => {
   allowWrite(); await uploadBidAgreement({ id: 52, referenceNumber: 'BID-000052' }, new Blob(['pdf'], { type: 'application/pdf' }));
   const [url, request] = fetch.mock.calls[1]; expect(url).toBe('/api/bids/52/agreement/'); expect(request.body).toBeInstanceOf(FormData); expect(request.headers['Content-Type']).toBeUndefined(); expect(request.body.get('agreement').name).toBe('BID-000052-engagement-agreement.pdf');

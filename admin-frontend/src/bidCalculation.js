@@ -44,6 +44,9 @@ export function calculateConfiguredTotal(draft) {
         const appraisal = draft.calculationVersion === 'flat-v1' ? cents(draft.bidAmount) : subtotals ? cents(subtotals.totalAppraisal.toFixed(2)) : cents(draft.appraisalRate) * count + cents(draft.nonAppraisalRate) * other;
         const consolidation = calculationTerms(draft).find((term) => term.field === 'consolidationFee');
         let amount = inspection + appraisal + (draft.rush ? cents(draft.rushFee) : 0n) - (draft.pdfOnly ? cents(draft.discount) : 0n) + (draft.consolidationFee && consolidation ? cents(consolidation.multiplier) : 0n);
+        if (draft.calculationVersion === 'flat-v1' && calculationTypes.slice(0, 2).includes(draft.appraisalType)) {
+            amount += cents(draft.additionalCharges);
+        }
         if (draft.appraisalType === calculationTypes[2] && draft.reportFormat === 'Desktop') {
             const base = amount > 0n ? amount : 0n;
             for (const term of calculationTerms(draft)) {

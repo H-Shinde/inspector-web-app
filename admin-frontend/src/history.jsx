@@ -10,7 +10,7 @@ import 'datatables.net-dt/css/dataTables.dataTables.css';
 import HistoryRecordDetails from './Historyrecorddetails';
 import navLogo from './bison_logo_nav.png';
 import './history.css';
-import { FaFilter } from 'react-icons/fa';
+import { FaFileCsv, FaFilter } from 'react-icons/fa';
 
 DataTable.use(DT);
 
@@ -25,6 +25,13 @@ const fields = [
 ];
 const summaryFields = ['recordType', 'businessName', 'name', 'date', 'status', 'inspector', 'appraisalType'].map((key) => fields.find(([field]) => field === key));
 const columns = summaryFields.map(([data, title]) => ({ data, title, defaultContent: '', render: data === 'appraisalType' ? (value, type) => DT.render.text().display(appraisalTypeLabel(value)) : DT.render.text() }));
+const exportFields = [['referenceNumber', 'Reference number'], ...summaryFields, ['totalBid', 'Total bid']];
+
+function csvCell(value) {
+    const text = String(value ?? '');
+    const safeText = /^\s*[=+\-@]/u.test(text) ? `'${text}` : text;
+    return `"${safeText.replaceAll('"', '""')}"`;
+}
 
 export default function History() {
     const [rows, setRows] = useState([]);
@@ -66,6 +73,24 @@ export default function History() {
         else api.column(Number(column)).search(value);
         api.draw();
     };
+    const exportCsv = () => {
+        const records = table.current?.dt().rows({ search: 'applied', order: 'current' }).data().toArray();
+        if (!records) return;
+        const lines = [
+            exportFields.map(([, label]) => csvCell(label)).join(','),
+            ...records.map((record) => exportFields.map(([field]) =>
+                csvCell(field === 'appraisalType' ? appraisalTypeLabel(record[field]) : record[field])).join(',')),
+        ];
+        const blob = new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'history.csv';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    };
     return (
         <div className={`frame_home bid_details_page history_page${selectedRecord ? ' job_details_page' : ''}`}>
                 <nav className="nav_bar" aria-label="Main navigation">
@@ -105,6 +130,9 @@ export default function History() {
                     <input className="history_filter_input" aria-label="Filter history" placeholder="Enter filter text…" value={filterValue}
                         onChange={(event) => handleFilter(filterColumn, event.target.value)} />
                     {filterValue && <button type="button" className="history_filter_button" onClick={() => handleFilter('all', '')}>Clear filter</button>}
+                    <button type="button" className="history_filter_button history_export_button" disabled={!rows.length} onClick={exportCsv}>
+                        <FaFileCsv aria-hidden="true" /> Export CSV
+                    </button>
                 </div>
                 <div className="bids_table_container" role="region" aria-label="Scrollable history table" tabIndex={0} onClick={openDetails} onKeyDown={(event) => {
                     if ((event.key === 'Enter' || event.key === ' ') && event.target.tagName === 'TR') { event.preventDefault(); openDetails(event); }

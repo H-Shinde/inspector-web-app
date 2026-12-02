@@ -8,15 +8,57 @@ jest.mock('./bidsApi', () => ({ listBids: jest.fn() }));
 jest.mock('./ItemImage', () => () => null);
 jest.mock('datatables.net-dt', () => ({ render: { text: () => (value) => value } }));
 
+const mockRows = jest.fn();
 jest.mock('datatables.net-react', () => {
     const React = require('react');
     const Table = React.forwardRef(({ data, columns }, ref) => {
-        React.useImperativeHandle(ref, () => ({ dt: () => ({ row: (tr) => ({ data: () => data[Number(tr.dataset.index)] }) }) }));
+        React.useImperativeHandle(ref, () => ({ dt: () => ({
+            row: (tr) => ({ data: () => data[Number(tr.dataset.index)] }),
+            rows: mockRows,
+        }) }));
         return <table><thead><tr>{columns.map((column) => <th key={column.data}>{column.title}</th>)}</tr></thead>
             <tbody>{data.map((record, index) => <tr key={index} data-index={index} tabIndex={0}>{columns.map((column) => <td key={column.data}>{record[column.data]}</td>)}</tr>)}</tbody></table>;
     });
     Table.use = jest.fn();
     return Table;
+});
+
+test('exports filtered history rows with their references and totals', async () => {
+    const row = {
+        referenceNumber: 'JOB-000003', recordType: 'Job', businessName: 'Example, "Co"',
+        name: '=2+2', status: 'Completed', totalBid: '1250.00',
+    };
+    mockRows.mockReturnValue({ data: () => ({ toArray: () => [row] }) });
+    let downloaded;
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () { downloaded = this.download; });
+    const { createObjectURL, revokeObjectURL } = URL;
+    URL.createObjectURL = jest.fn(() => 'blob:history');
+    URL.revokeObjectURL = jest.fn();
+    try {
+        render(<History />);
+        await screen.findByText('Example Co');
+        jest.useFakeTimers();
+        fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+        expect(downloaded).toBe('history.csv');
+        expect(mockRows).toHaveBeenCalledWith({ search: 'applied', order: 'current' });
+        const [[blob]] = URL.createObjectURL.mock.calls;
+        jest.runOnlyPendingTimers();
+        jest.useRealTimers();
+        const csv = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsText(blob);
+        });
+        expect(csv).toContain('"Reference number","Type","Business name"');
+        expect(csv).toContain('"JOB-000003","Job","Example, ""Co""","\'=2+2"');
+        expect(csv).toContain('"1250.00"');
+    } finally {
+        jest.useRealTimers();
+        click.mockRestore();
+        URL.createObjectURL = createObjectURL;
+        URL.revokeObjectURL = revokeObjectURL;
+    }
 });
 
 beforeEach(() => {

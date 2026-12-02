@@ -1,4 +1,5 @@
 from bids.job_views import jobs, job_detail
+from bids.job_documents import job_agreement, job_document, job_documents
 from bids.inspector_views import inspectors, inspector_detail
 from django.contrib import admin
 from bids.registration_views import inspector_registration
@@ -38,6 +39,9 @@ urlpatterns = [
     path('api/clients/<int:pk>/', client_detail, name='client-detail'),
     path("api/jobs/", jobs, name="jobs"),
     path("api/jobs/<int:pk>/", job_detail, name="job-detail"),
+    path("api/jobs/<int:pk>/documents/", job_documents),
+    path("api/jobs/<int:pk>/documents/agreement/", job_agreement),
+    path("api/jobs/<int:pk>/documents/<int:document_id>/", job_document),
     path("api/inspectors/", inspectors, name="inspectors"),
     path("api/inspectors/<int:pk>/", inspector_detail, name="inspector-detail"),
     path("api/bid-settings/", bid_settings, name="bid-settings"),

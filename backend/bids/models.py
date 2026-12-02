@@ -1,9 +1,11 @@
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
-from django.db import models
+from django.db import models, router, transaction
 from django.utils import timezone
+from django.utils.timezone import now
 from .calculation import default_rules, calculate_total
 from .tier_rates import default_tier_tables, default_appraisal_tiers
 
@@ -69,6 +71,11 @@ class Inspector(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class BidReferenceSequence(models.Model):
+    year = models.PositiveSmallIntegerField(primary_key=True)
+    lastNumber = models.PositiveIntegerField(default=0)
 
 
 class Bid(models.Model):
@@ -178,11 +185,28 @@ class Bid(models.Model):
     tierRates = models.JSONField(null=True, blank=True, editable=False)
     appraisalTierRates = models.JSONField(null=True, blank=True, editable=False)
     calculationRules = models.JSONField(null=True, blank=True, editable=False)
+    referenceCode = models.CharField(max_length=14, null=True, unique=True, editable=False)
     createdAt = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            return super().save(*args, **kwargs)
+
+        using = kwargs.get('using') or router.db_for_write(type(self), instance=self)
+        year = timezone.localtime(now(), timezone=ZoneInfo('America/New_York')).year
+        sequences = BidReferenceSequence.objects.using(using)
+        with transaction.atomic(using=using):
+            current_year = sequences.filter(pk=year)
+            if not current_year.update(lastNumber=models.F('lastNumber') + 1):
+                sequences.get_or_create(pk=year)
+                current_year.update(lastNumber=models.F('lastNumber') + 1)
+            number = current_year.get().lastNumber
+            self.referenceCode = f'{year % 100:02d}02{number:03d}'
+            return super().save(*args, **kwargs)
 
     @property
     def referenceNumber(self):
-        return f"BID-{self.pk:06d}"
+        return self.referenceCode or (f'BID-{self.pk:06d}' if self.pk is not None else '')
 
     @property
     def totalBid(self):
@@ -229,6 +253,13 @@ class Job(models.Model):
 
     def __str__(self):
         return f'JOB-{self.pk:06d} — {self.source_bid.businessName}'
+
+
+class JobDocument(models.Model):
+    job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name='documents')
+    pdf = models.FileField(upload_to='job-documents/')
+    email = models.JSONField()
+    createdAt = models.DateTimeField(auto_now_add=True)
 
 
 def initial_job_section_details(bid):

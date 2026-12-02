@@ -115,10 +115,12 @@ export default function PartAnalysis({
     return Number.isInteger(quantity) && quantity > 0 ? total + quantity : total;
   }, 0);
   const progressQuantity = Math.min(completedQuantity, totalQuantity);
-  const hasBidCount = job.expectedItemCount != null;
-  const canAdd = !hasBidCount || totalQuantity < job.expectedItemCount;
-  const withinLimit = !hasBidCount || totalQuantity <= job.expectedItemCount;
-  const allDone = (parts.length > 0 || job.expectedItemCount === 0) && completedParts.length === parts.length && withinLimit;
+  const appraisedLimit = job.expectedAppraisedItemCount === undefined ? job.expectedItemCount : job.expectedAppraisedItemCount;
+  const nonAppraisedIds = new Set((job.items || []).filter((item) => item.appraised === false).map((item) => String(item.itemId)));
+  const appraisedQuantity = parts.reduce((total, part) => total + (nonAppraisedIds.has(String(part.id)) ? 0 : Number(part.qty) || 1), 0);
+  const canAdd = appraisedLimit == null || appraisedQuantity < appraisedLimit;
+  const withinLimit = appraisedLimit == null || appraisedQuantity <= appraisedLimit;
+  const allDone = (parts.length > 0 || appraisedLimit === 0) && completedParts.length === parts.length && withinLimit;
   const shown = parts.filter((p) =>
     (filter === "all" || partStatus(p) === filter) && p.name.toLowerCase().includes(query.trim().toLowerCase()));
 
@@ -195,7 +197,7 @@ export default function PartAnalysis({
       ) : (
         <>
           <button type="button" className="pa__done" disabled={!allDone} onClick={() => setConfirm(true)}>Complete</button>
-          {!allDone && <p className="pa__hint">{parts.length ? !withinLimit ? `Total item quantity cannot exceed the bid limit of ${job.expectedItemCount}.` : "Finish every part to complete the inspection." : "Add parts to get started."}</p>}
+          {!allDone && <p className="pa__hint">{parts.length ? !withinLimit ? `Appraised item quantity cannot exceed the bid limit of ${appraisedLimit}.` : "Finish every part to complete the inspection." : "Add parts to get started."}</p>}
         </>
       )}
 

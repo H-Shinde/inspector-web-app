@@ -16,7 +16,7 @@ def serialize_bid(bid, include_job=True):
     result = {
         field.name: getattr(bid, field.name)
         for field in Bid._meta.fields
-        if field.name not in ["owner", "inspector", "agreement"]
+        if field.name not in ["owner", "inspector", "agreement", "referenceCode"]
     }
 
     if bid.calculationVersion in ['tiers-v1', 'desktop-tiers-v1']:

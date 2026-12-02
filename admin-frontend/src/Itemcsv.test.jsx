@@ -1,5 +1,12 @@
 import { csvToItems, parseCsv } from './Itemcsv';
 
+test('imports quantity and appraised status from the item CSV', () => {
+    expect(csvToItems('Name,Quantity,Appraised\nDesk,3,Yes\nChair,20,No').items).toEqual([
+        { name: 'Desk', qty: '3', appraised: true },
+        { name: 'Chair', qty: '20', appraised: false },
+    ]);
+});
+
 test('parses quoted commas, escaped quotes, line breaks, CRLF and a BOM', () => {
     const text = '\uFEFFa,b\r\n"x, y","say ""hi"""\r\n"line1\nline2",z\r\n';
     expect(parseCsv(text)).toEqual([['a', 'b'], ['x, y', 'say "hi"'], ['line1\nline2', 'z']]);

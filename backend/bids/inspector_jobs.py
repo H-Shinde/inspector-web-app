@@ -55,9 +55,8 @@ def inspector_jobs(request, pk=None):
         return JsonResponse({'error': 'Accept the job before completing it.'}, status=409)
     if action == 'complete':
         from .inspector_data import clean_part, REQUIRED_PART_FIELDS
-        from .models import bid_item_count
-        from .inspection_items import inspection_quantity, validate_unique_serial_numbers
-        expected = bid_item_count(job.source_bid)
+        from .inspection_items import inspection_quantity, non_appraised_item_ids, validate_unique_serial_numbers
+        expected = job.source_bid.totalInspectedItems
         try:
             parts = [clean_part(part) for part in parts_for_job(job)]
             if not parts and expected != 0:
@@ -66,8 +65,11 @@ def inspector_jobs(request, pk=None):
             if issues:
                 return JsonResponse({'error': ' '.join(issues)}, status=400)
             validate_unique_serial_numbers(parts, 'serial')
-            if expected is not None and inspection_quantity(parts) > expected:
-                raise ValueError(f'Total item quantity cannot exceed the bid limit of {expected}.')
+            non_appraised = non_appraised_item_ids(job.items)
+            if expected is not None and inspection_quantity([
+                {**part, 'appraised': part['id'] not in non_appraised} for part in parts
+            ], appraised_only=True) > expected:
+                raise ValueError(f'Appraised item quantity cannot exceed the bid limit of {expected}.')
             job.inspectionParts = parts
         except ValueError as error:
             return JsonResponse({'error': str(error)}, status=400)

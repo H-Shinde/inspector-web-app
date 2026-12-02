@@ -104,8 +104,10 @@
 }
 
 .history_filter_button::-webkit-details-marker { display: none; }
+.history_export_button { margin-inline-start: auto; }
+.history_export_button:disabled { opacity: 0.55; cursor: default; }
 
-.history_filter_button:hover,
+.history_filter_button:hover:not(:disabled),
 .history_filter[open] .history_filter_button {
     background: #EBF0F5;
     border-color: #005581;

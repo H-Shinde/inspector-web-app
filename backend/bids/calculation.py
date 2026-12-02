@@ -100,6 +100,8 @@ def calculate_total(bid):
         terms = (bid.calculationRules or default_rules()).get(bid.appraisalType, [])
         consolidation = next((Decimal(term['multiplier']) for term in terms if term['field'] == 'consolidationFee'), Decimal('0'))
         total = inspection + appraisal + (bid.rushFee or 0 if bid.rush else 0) - (bid.discount or 0 if bid.pdfOnly else 0) + (consolidation if bid.consolidationFee else Decimal('0'))
+        if version == 'flat-v1' and bid.appraisalType in TYPES[:2]:
+            total += bid.additionalCharges or 0
         if bid.appraisalType == TYPES[2] and bid.reportFormat == 'Desktop':
             base = max(total, Decimal('0'))
             for term in terms:

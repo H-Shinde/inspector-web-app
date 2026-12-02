@@ -9,6 +9,7 @@ import LogoutButton from './LogoutButton';
 import ItemImage from './ItemImage';
 import InspectionReview from './InspectionReview';
 import SendJobToInspector from './SendJobToInspector';
+import JobDocuments from './JobDocuments';
 import { useEffect, useRef, useState } from 'react';
 import './Jobspage.css';
 import { sortInspectorsByDistance } from './Inspectordistance';
@@ -38,55 +39,69 @@ const itemQuantity = (item) => {
     return /^[0-9]+$/.test(quantity) ? Number(quantity) : 0;
 };
 
+const appraisedQuantity = (item) => item.appraised === false ? 0 : itemQuantity(item);
+
 const itemDetailFields = [
-    ['name', 'Name'], ['qty', 'Quantity'], ['condition', 'Condition'], ['type', 'Type'], ['make', 'Make'], ['model', 'Model'],
+    ['name', 'Name'], ['qty', 'Quantity'], ['appraised', 'Appraised'], ['condition', 'Condition'], ['type', 'Type'], ['make', 'Make'], ['model', 'Model'],
     ['serialNumber', 'Serial number'], ['year', 'Year'], ['hoursMiles', 'Mileage/Hours'],
     ['photoNumber', 'Photo#'], ['referenceNumber', 'Ref#'], ['comments', 'Comments'],
 ];
 
-const jobInformationFields = [
-    ['externalReference', 'Imported reference #'],
-    ['sourceBidReference', 'Source bid'],
-    ['status', 'Job status'],
-    ['clientCompany', 'Client company'],
-    ['clientName', 'Client name'],
-    ['clientStreetAddress', 'Client street address'],
-    ['clientCity', 'Client city'],
-    ['clientState', 'Client state'],
-    ['clientZipCode', 'Client ZIP code'],
-    ['clientPhone', 'Client phone'],
-    ['clientEmail', 'Client email'],
-    ['appraisalType', 'Appraisal type'],
-    ['reportFormat', 'Report format'],
-    ['businessName', 'Business name'],
-    ['propertyType', 'Type of property'],
-    ['businessAddress', 'Business address'],
-    ['city', 'Business city'],
-    ['state', 'Business state'],
-    ['zipCode', 'Business ZIP code'],
-    ['name', 'Subject contact name'],
-    ['subjectContactEmail', 'Subject contact email'],
-    ['subjectContactPhone', 'Subject contact phone'],
-    ['valueType', 'Value type'],
-    ['valueDate', 'Value date'],
-    ['intendedUse', 'Intended use'],
-    ['intendedUser', 'Intended user'],
-    ['completionDays', 'Completion days'],
-    ['date', 'Inspection request date'],
-    ['rush', 'Rush'],
-    ['pdfOnly', 'PDF only / No hard copy'],
-    ['bidAmount', 'Appraisal fee'],
-    ['discount', 'Discount'],
-    ['rushDiscount', 'Rush discount'],
-    ['additionalCharges', 'Additional charges'],
-    ['totalBid', 'Total bid'],
-];
+const jobInformationGroups = {
+    'Job Overview': [
+        ['externalReference', 'Imported reference #'],
+        ['sourceBidReference', 'Source bid'],
+        ['status', 'Job status'],
+    ],
+    'Client Information': [
+        ['clientCompany', 'Client company'],
+        ['clientName', 'Client name'],
+        ['clientEmail', 'Client email'],
+        ['clientPhone', 'Client phone'],
+        ['clientStreetAddress', 'Client street address'],
+        ['clientCity', 'Client city'],
+        ['clientState', 'Client state'],
+        ['clientZipCode', 'Client ZIP code'],
+    ],
+    'Subject Business': [
+        ['businessName', 'Business name'],
+        ['propertyType', 'Type of property'],
+        ['businessAddress', 'Business address'],
+        ['city', 'Business city'],
+        ['state', 'Business state'],
+        ['zipCode', 'Business ZIP code'],
+    ],
+    'Subject Contact': [
+        ['name', 'Subject contact name'],
+        ['subjectContactEmail', 'Subject contact email'],
+        ['subjectContactPhone', 'Subject contact phone'],
+    ],
+    'Appraisal Details': [
+        ['appraisalType', 'Appraisal type'],
+        ['reportFormat', 'Report format'],
+        ['valueType', 'Value type'],
+        ['valueDate', 'Value date'],
+        ['intendedUse', 'Intended use'],
+        ['intendedUser', 'Intended user'],
+        ['date', 'Inspection request date'],
+        ['completionDays', 'Completion days'],
+    ],
+    'Pricing': [
+        ['bidAmount', 'Appraisal fee'],
+        ['rush', 'Rush'],
+        ['rushDiscount', 'Rush discount'],
+        ['pdfOnly', 'PDF only / No hard copy'],
+        ['discount', 'Discount'],
+        ['additionalCharges', 'Additional charges'],
+        ['totalBid', 'Total bid'],
+    ],
+};
 
 const sectionGroups = {
     'Item Appraisal': ['Appraised Items', 'Non Appraised Items'],
     'Valuation & Fees': ['Asset Valuation', 'Inspection Fees'],
 };
-const sections = ['Job Information', ...Object.keys(sectionGroups), 'Items', 'Assign Inspector'];
+const sections = ['Job Information', ...Object.keys(sectionGroups), 'Items', 'Documents', 'Assign Inspector'];
 const yesNoFields = new Set(['rush', 'pdfOnly', 'fmvContinuedUse', 'fairMarketValueRemoved', 'orderlyLiquidationValue', 'forcedLiquidationValue']);
 const isSelected = (value) => value === true || value === 'true' || (Number.isFinite(Number(value)) && Number(value) > 0);
 
@@ -99,8 +114,8 @@ const rateFields = [
     ['additionalAppraisalCharge', 'Additional appraisal charge'],
 ];
 const sectionFields = {
-    'Appraised Items': [['count', '# of appraised items'], ...rateFields],
-    'Non Appraised Items': [['count', '# of non appraised items'], ...rateFields],
+    'Appraised Items': [['count', '# of Inspected Items'], ...rateFields],
+    'Non Appraised Items': [['count', '# of Inspected Items'], ...rateFields],
     'Inspection Fees': [
         ['locationSurcharge', 'Location surcharge'],
         ['totalInspectedItems', 'Total Inspected Items'],
@@ -227,11 +242,11 @@ function Jobspage({ navigate = (url) => window.location.assign(url) }) {
     const sortedInspectors = job ? referenceZip ? inspectorList.map((inspector) => ({ inspector, distance: inspector.distanceMiles ?? null })) : sortInspectorsByDistance(inspectorList, job) : [];
     const jobLocation = job ? [job.city, job.state].filter(Boolean).join(', ') : '';
     const items = (Array.isArray(job?.items) ? job.items : []).map((item, index) => ({ ...item, itemId: item.itemId ?? `${job.id}-${index}` }));
-    const itemLimit = job?.expectedItemCount;
-    const totalQuantity = items.reduce((total, item) => total + itemQuantity(item), 0);
+    const itemLimit = job?.expectedAppraisedItemCount === undefined ? job?.expectedItemCount : job.expectedAppraisedItemCount;
+    const totalQuantity = items.reduce((total, item) => total + appraisedQuantity(item), 0);
     const originalItem = itemEditor?.mode === 'edit' ? items.find((item) => item.itemId === itemEditor.item.itemId) : null;
-    const proposedQuantity = itemEditor ? totalQuantity - (originalItem ? itemQuantity(originalItem) : 0) + itemQuantity(itemEditor.item) : totalQuantity;
-    const proposedExcess = itemLimit != null && proposedQuantity > itemLimit;
+    const proposedQuantity = itemEditor ? totalQuantity - (originalItem ? appraisedQuantity(originalItem) : 0) + appraisedQuantity(itemEditor.item) : totalQuantity;
+    const proposedExcess = itemLimit != null && proposedQuantity > Math.max(itemLimit, totalQuantity);
     const persistItems = (updatedItems) => saveJob({ items: updatedItems });
     const editItemField = (field, value) => {
         setItemSaveError('');
@@ -243,7 +258,7 @@ function Jobspage({ navigate = (url) => window.location.assign(url) }) {
         const name = itemEditor.item.name?.trim();
         if (!name) return;
         if (proposedExcess) {
-            setItemSaveError(`Item could not be saved. A total of ${proposedQuantity} exceeds the bid limit of ${itemLimit}.`);
+            setItemSaveError(`Item could not be saved. A total of ${proposedQuantity} appraised units exceeds the bid limit of ${itemLimit}.`);
             return;
         }
         setItemSaveError('');
@@ -381,16 +396,23 @@ function Jobspage({ navigate = (url) => window.location.assign(url) }) {
                 ))}
             </aside>
             <section className="job_details_content" aria-label={activeSection}>
-                {job && <SendJobToInspector job={job} sections={details[selectedId]} hideButton={activeSection !== 'Assign Inspector'} openRequest={sendRequest} />}
+                {job && !archived && <SendJobToInspector job={job} sections={details[selectedId]} hideButton={activeSection !== 'Assign Inspector'} openRequest={sendRequest} />}
                 {!job ? (
                     <p className="job_empty">Open View from the Jobs table to load job information.</p>
                 ) : activeSection === 'Job Information' ? (
-                    <div className="fieldsframe">
-                        {jobInformationFields.filter(([field]) => field !== 'externalReference' || job.externalReference).map(([field, label]) => (
-                            <div className="bid_detail_field" key={field}>
-                                <label htmlFor={`job-${field}`}>{label}</label>
-                                <input id={`job-${field}`} type="text" readOnly value={displayValue(field)} />
-                            </div>
+                    <div className="job_section_fields">
+                        {Object.entries(jobInformationGroups).map(([title, fields]) => (
+                            <section className="job_combined_group" key={title} aria-label={title}>
+                                <h3>{title}</h3>
+                                <div className="fieldsframe">
+                                    {fields.filter(([field]) => field !== 'externalReference' || job.externalReference).map(([field, label]) => (
+                                        <div className="bid_detail_field" key={field}>
+                                            <label htmlFor={`job-${field}`}>{label}</label>
+                                            <input id={`job-${field}`} type="text" readOnly value={displayValue(field)} />
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
                         ))}
                     </div>
                 ) : sectionGroups[activeSection] ? (
@@ -420,6 +442,8 @@ function Jobspage({ navigate = (url) => window.location.assign(url) }) {
                         </section>
                         ))}
                     </div>
+                ) : activeSection === 'Documents' ? (
+                    <JobDocuments key={job.id} jobId={job.id} />
                 ) : activeSection === 'Assign Inspector' ? (
                     <div className="job_assign_inspector">
                         <p className="job_empty">Choose the inspector responsible for {job.name}'s job.</p>
@@ -444,15 +468,15 @@ function Jobspage({ navigate = (url) => window.location.assign(url) }) {
                 ) : activeSection === 'Items' ? (
                     <div className="job_items_section">
                         <div className="job_items_header">
-                            <h2>Items{job.expectedItemCount != null ? ` (limit ${job.expectedItemCount})` : ''}</h2>
+                            <h2>Items{itemLimit != null ? ` (appraised item limit ${itemLimit})` : ''}</h2>
                             {!viewedItem && <div className="job_items_actions">
                                 <button type="button" className="add_bid_button" disabled={archived || saveCount > 0} onClick={() => csvInput.current?.click()}>Upload CSV</button>
                                 <input ref={csvInput} type="file" accept=".csv,text/csv" hidden aria-label="Upload items CSV" onChange={importCsv} />
                                 <button type="button" className="add_bid_button" disabled={archived || saveCount > 0} onClick={() => setItemEditor({ mode: 'add', item: {} })}>+ Add item</button>
                             </div>}
                         </div>
-                        {itemLimit != null && totalQuantity > itemLimit && <p className="job_quantity_warning" role="status"><strong>Warning:</strong> This job has {totalQuantity} units against a bid limit of {itemLimit}.</p>}
-                        {!viewedItem && <p className="job_csv_hint">CSV columns: Name (required), Type, Make, Model, Serial number, Year, Hours/Miles, Photo#, Ref#, Comments. Rows are added to the existing items.</p>}
+                        {itemLimit != null && totalQuantity > itemLimit && <p className="job_quantity_warning" role="status"><strong>Warning:</strong> This job has {totalQuantity} appraised units against a bid limit of {itemLimit}.</p>}
+                        {!viewedItem && <p className="job_csv_hint">CSV columns: Name (required), Quantity, Appraised (Yes or No), Type, Make, Model, Serial number, Year, Hours/Miles, Photo#, Ref#, Comments. Rows are added to the existing items.</p>}
                         {csvMessage && <p className={csvMessage.error ? 'job_csv_error' : 'job_acceptance_message'} role={csvMessage.error ? 'alert' : 'status'}>{csvMessage.text}</p>}
                         {itemAdded && <p className="job_acceptance_message" role="status">Item has been added.</p>}
                         {viewedItem ? (
@@ -467,7 +491,7 @@ function Jobspage({ navigate = (url) => window.location.assign(url) }) {
                                             {field === 'comments' ? (
                                                 <textarea id={`view-item-${field}`} readOnly value={viewedItem[field] ?? 'Not provided'} rows={4} />
                                             ) : (
-                                                <input id={`view-item-${field}`} type="text" readOnly value={viewedItem[field] ?? 'Not provided'} />
+                                                <input id={`view-item-${field}`} type="text" readOnly value={field === 'appraised' ? (viewedItem.appraised === false ? 'No' : 'Yes') : viewedItem[field] ?? 'Not provided'} />
                                             )}
                                         </div>
                                     ))}
@@ -519,12 +543,18 @@ function Jobspage({ navigate = (url) => window.location.assign(url) }) {
                     </div>
                     <div className="bid_form_body bid_form_grid">
                         {itemSaveError && <p className="add_bid_error" role="alert">{itemSaveError}</p>}
-                        {proposedExcess && !itemSaveError && <p className="job_quantity_warning" role="status"><strong>Warning:</strong> This change would bring the total to {proposedQuantity} units. The bid limit is {itemLimit}.</p>}
+                        {proposedExcess && !itemSaveError && <p className="job_quantity_warning" role="status"><strong>Warning:</strong> This change would bring the total to {proposedQuantity} appraised units. The bid limit is {itemLimit}.</p>}
                         {itemEditor.mode !== 'add' && <ItemImage item={itemEditor.item} />}
                         {itemDetailFields.map(([field, title]) => (
                             <div className="bid_form_field" key={field}>
                                 <label htmlFor={`item-${field}`}>{title}</label>
-                                {field === 'condition' ? <select id={`item-${field}`} value={itemConditions.includes(itemEditor.item.condition) ? itemEditor.item.condition : ''} disabled={savingItem || itemEditor.mode === 'view'} onChange={(event) => editItemField(field, event.target.value)}>
+                                {field === 'appraised' ? (
+                                    <select id="item-appraised" value={itemEditor.item.appraised === false ? 'no' : 'yes'}
+                                        disabled={savingItem} onChange={(event) => editItemField(field, event.target.value === 'yes')}>
+                                        <option value="yes">Yes</option>
+                                        <option value="no">No</option>
+                                    </select>
+                                ) : field === 'condition' ? <select id={`item-${field}`} value={itemConditions.includes(itemEditor.item.condition) ? itemEditor.item.condition : ''} disabled={savingItem || itemEditor.mode === 'view'} onChange={(event) => editItemField(field, event.target.value)}>
                                     <option value="">Select condition</option>
                                     {itemConditions.map((condition) => <option key={condition}>{condition}</option>)}
                                 </select> : <input id={`item-${field}`} type="text" value={itemEditor.item[field] ?? ''}

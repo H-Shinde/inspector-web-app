@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AddBidpage from './AddBidpage';
 import { getBidSettings } from './bidSettingsApi';
-import { createServerBid, listClients, listBidInspectors, uploadBidAgreement } from './bidsApi';
+import { bidPayload, createServerBid, listClients, listBidInspectors, uploadBidAgreement } from './bidsApi';
 import { generateEngagementAgreement } from './engagementAgreement';
 import { defaultCalculationRules, calculationTypes } from './bidCalculation';
 jest.mock('./bidSettingsApi', () => ({ getBidSettings: jest.fn() }));
@@ -105,28 +105,51 @@ test('loads saved Intended Use options on Add Bid', async () => {
 });
 
 
-test('uses the assigned reference and selected report type in the completed Add Bid email', async () => {
+test.each([
+    ['Calculation of Value', 'CV Rate', 425.5, 'USPAP Calculation of Value report'],
+    ['Business Valuation', 'BV Rate', 850, 'USPAP Business Valuation report'],
+])('keeps the %s rate after Confirm & Create', async (reportType, rateLabel, defaultRate, reportText) => {
+    getBidSettings.mockResolvedValue({ rules: defaultCalculationRules, valuationRates: { cvRate: '425.50', bvRate: '850.00' } });
+    createServerBid.mockImplementation(async (values) => {
+        const payload = bidPayload(values);
+        return {
+            ...payload, bidAmount: payload.bidAmount ?? '0.00', id: 42, referenceNumber: 'BID-000042',
+            calculationVersion: 'flat-v1', calculationRules: defaultCalculationRules, totalBid: '925.51',
+        };
+    });
     render(<AddBidpage />);
     const add = screen.getByRole('button', { name: '+ Add Bid' });
     await waitFor(() => expect(add).toBeEnabled());
-    fireEvent.change(screen.getByLabelText('Appraisal Type'), { target: { value: 'Calculation of Value' } });
+    fireEvent.change(screen.getByLabelText('Appraisal Type'), { target: { value: reportType } });
+    expect(screen.getByLabelText(rateLabel)).toHaveValue(defaultRate);
     fireEvent.change(screen.getByLabelText('Business Name'), { target: { value: 'Mc Donalds' } });
     fireEvent.change(screen.getByLabelText('Contact Name'), { target: { value: 'Contact' } });
-    fireEvent.change(screen.getByLabelText('CV Rate'), { target: { value: '400.01' } });
+    fireEvent.change(screen.getByLabelText(rateLabel), { target: { value: '400.01' } });
+    const rush = screen.getByRole('checkbox', { name: 'Rush', exact: true });
+    expect(screen.queryByLabelText('Rush Fee')).not.toBeInTheDocument();
+    fireEvent.click(rush);
     const rushFee = screen.getByLabelText('Rush Fee');
-    expect(rushFee).toBeDisabled();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Rush', exact: true }));
+    expect(rush.parentElement).toContainElement(rushFee);
     expect(rushFee).toHaveValue(400);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Consolidation Fee' }));
+    const consolidationFee = screen.getByRole('checkbox', { name: 'Consolidation Fee' });
+    expect(consolidationFee).not.toHaveAccessibleDescription();
+    fireEvent.click(consolidationFee);
+    if (rateLabel === 'CV Rate') expect(consolidationFee).toHaveAccessibleDescription('$100.00');
+    fireEvent.click(consolidationFee);
+    expect(consolidationFee).not.toHaveAccessibleDescription();
+    fireEvent.click(consolidationFee);
+    fireEvent.change(screen.getByLabelText('Additional Charges'), { target: { value: '25.50' } });
+    expect(screen.getByLabelText('Total Bid')).toHaveValue('925.51');
     fireEvent.click(add);
     const message = await screen.findByLabelText('Message');
-    expect(message.value).toContain('USPAP Calculation of Value report');
+    expect(message.value).toContain(reportText);
     fireEvent.change(message, { target: { value: message.value + '\n\nCustom closing' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm & Create' }));
     await screen.findByRole('heading', { name: 'Bid and agreement created' });
+    expect(createServerBid).toHaveBeenCalledWith(expect.objectContaining({ bidAmount: '400.01', additionalCharges: '25.50' }));
     expect(message.value).toContain('Ref.: BID-000042');
     expect(message.value).toContain('Custom closing');
     expect(generateEngagementAgreement).toHaveBeenCalledWith(expect.objectContaining({
-        referenceNumber: 'BID-000042', rush: true, rushFee: '400.00', consolidationFee: true,
+        referenceNumber: 'BID-000042', bidAmount: '400.01', rush: true, rushFee: '400.00', consolidationFee: true,
     }));
 });

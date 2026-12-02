@@ -1,4 +1,6 @@
 import json
+from datetime import datetime, timezone as datetime_timezone
+from unittest.mock import patch
 from decimal import Decimal
 from django.test import TestCase
 from django.contrib.auth import get_user_model
@@ -201,9 +203,9 @@ class FrontendAlignmentTests(TestCase):
 
     def test_cv_bv_use_only_appraisal_fee_and_pricing_adjustments(self):
         for kind in TYPES[:2]:
-            bid = self.create(appraisalType=kind, bidAmount='1000', rush=True, rushFee='100', pdfOnly=True, discount='25', orderlyLiquidationValue=True, forcedLiquidationValue=True, totalInspectedItems=50, totalNonInspectedItems=40, inspectionRate='999', appraisalRate='999')
+            bid = self.create(appraisalType=kind, bidAmount='1000', rush=True, rushFee='100', pdfOnly=True, discount='25', additionalCharges='12.50', orderlyLiquidationValue=True, forcedLiquidationValue=True, totalInspectedItems=50, totalNonInspectedItems=40, inspectionRate='999', appraisalRate='999')
             self.assertEqual(bid['calculationVersion'], 'flat-v1')
-            self.assertEqual(bid['totalBid'], '1075.00')
+            self.assertEqual(bid['totalBid'], '1087.50')
             self.assertEqual(Decimal(bid['total']), Decimal('0'))
 
 
@@ -217,6 +219,29 @@ class FrontendAlignmentTests(TestCase):
             self.assertEqual(bid['bidAmount'], expected)
             self.assertEqual(bid['totalBid'], expected)
             custom = self.create(appraisalType=kind, bidAmount='900.00')
+            self.assertEqual(custom['bidAmount'], '900.00')
             self.assertEqual(custom['totalBid'], '900.00')
         response = self.client.put('/api/bid-settings/', data=json.dumps({'rules': default_rules(), 'valuationRates': {'cvRate': '-1', 'bvRate': '850'}}), content_type='application/json')
         self.assertEqual(response.status_code, 400)
+
+    def test_bid_reference_resets_at_new_year_and_is_not_reused_after_deletion(self):
+        with patch('bids.models.now', return_value=datetime(2027, 1, 1, 4, 59, tzinfo=datetime_timezone.utc)):
+            first = self.create(appraisalType=TYPES[0])
+            self.assertEqual(first['referenceNumber'], '2602001')
+            Bid.objects.filter(pk=first['id']).delete()
+            self.assertEqual(self.create(appraisalType=TYPES[0])['referenceNumber'], '2602002')
+
+        with patch('bids.models.now', return_value=datetime(2027, 1, 1, 5, 0, tzinfo=datetime_timezone.utc)):
+            bid = self.create(appraisalType=TYPES[0])
+            self.assertEqual(bid['referenceNumber'], '2702001')
+            updated = self.client.patch(f"/api/bids/{bid['id']}/", data=json.dumps({'date': '2026-12-31'}), content_type='application/json')
+            self.assertEqual(updated.status_code, 200, updated.content)
+            self.assertEqual(updated.json()['referenceNumber'], '2702001')
+            self.assertEqual(self.create(appraisalType=TYPES[0])['referenceNumber'], '2702002')
+
+    def test_existing_bid_retains_legacy_reference(self):
+        bid = self.create(appraisalType=TYPES[0])
+        Bid.objects.filter(pk=bid['id']).update(referenceCode=None)
+        updated = self.client.patch(f"/api/bids/{bid['id']}/", data=json.dumps({'businessName': 'Updated'}), content_type='application/json')
+        self.assertEqual(updated.status_code, 200, updated.content)
+        self.assertEqual(updated.json()['referenceNumber'], f"BID-{bid['id']:06d}")

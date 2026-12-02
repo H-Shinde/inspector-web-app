@@ -43,6 +43,7 @@ def serialize_job(job, inspector_app=False):
         'inspectorEmailFor': job.inspector.name if job.inspector else '',
         'items': current_items, 'sectionDetails': section_details, 'valuationHistory': job.valuationHistory,
         'expectedItemCount': bid_item_count(job.source_bid),
+        'expectedAppraisedItemCount': job.source_bid.totalInspectedItems,
         'inspectionParts': current_parts, 'reviewNotes': job.reviewNotes,
         'createdAt': job.createdAt, 'completedAt': job.completedAt, 'deletedAt': job.deletedAt,
         'pdf': result.get('engagementAgreement', ''),
@@ -73,8 +74,11 @@ def clean_items(items):
         raise ValueError('Provide up to 5000 items.')
     result, seen = [], set()
     for item in items:
-        if not isinstance(item, dict) or set(item) - set(ITEM_FIELDS + ['itemId', 'photos']):
+        if not isinstance(item, dict) or set(item) - set(ITEM_FIELDS + ['itemId', 'photos', 'appraised']):
             raise ValueError('Invalid item fields.')
+        appraised = item.get('appraised', True)
+        if not isinstance(appraised, bool):
+            raise ValueError('Choose whether each item is appraised.')
         cleaned = {}
         for field in ITEM_FIELDS:
             value = item.get(field, '')
@@ -91,7 +95,7 @@ def clean_items(items):
         if not isinstance(item_id, str) or len(item_id) > 100 or item_id in seen:
             raise ValueError('Item IDs must be unique.')
         seen.add(item_id)
-        result.append({**cleaned, 'itemId': item_id})
+        result.append({**cleaned, 'itemId': item_id, 'appraised': appraised})
     return result
 
 
@@ -228,13 +232,18 @@ def job_detail(request, pk):
         if 'items' in data:
             if 'revision' not in data:
                 raise ValueError('Provide the job revision when updating items.')
+            previous_items = current_job_items(job)
             job.items = clean_items(data['items'])
             validate_unique_serial_numbers(job.items, 'serialNumber')
-            expected = bid_item_count(job.source_bid)
+            expected = job.source_bid.totalInspectedItems
             if expected is not None:
-                total_quantity = inspection_quantity([{**item, 'qty': item.get('qty') or '1'} for item in job.items])
+                total_quantity = inspection_quantity([{**item, 'qty': item.get('qty') or '1'} for item in job.items], appraised_only=True)
                 if total_quantity > expected:
-                    raise ValueError(f'A total of {total_quantity} exceeds the bid limit of {expected}.')
+                    previous_quantity = inspection_quantity([
+                        {**item, 'qty': item.get('qty') or '1'} for item in previous_items
+                    ], appraised_only=True)
+                    if total_quantity > previous_quantity:
+                        raise ValueError(f'A total of {total_quantity} appraised units exceeds the bid limit of {expected}.')
             job.inspectionParts = parts_from_items(job.items, job.inspectionParts, only_saved=True)
         if 'sectionDetails' in data:
             for section, changes in clean_sections(data['sectionDetails']).items():

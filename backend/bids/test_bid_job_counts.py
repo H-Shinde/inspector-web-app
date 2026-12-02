@@ -40,6 +40,7 @@ class BidJobCountTests(TestCase):
         self.assertEqual(job.items, [])
         data = self.client.get(f'/api/jobs/{job.pk}/').json()
         self.assertEqual(data['expectedItemCount'], 5)
+        self.assertEqual(data['expectedAppraisedItemCount'], 3)
         self.assertEqual(data['items'], [])
         self.assertEqual(data['inspectionParts'], [])
         self.assertEqual(job.sectionDetails['Appraised Items'], {'count': '3', 'inspectionRate': '25.00', 'appraisalRate': '45.00'})
@@ -73,11 +74,12 @@ class BidJobCountTests(TestCase):
         items = [{'name': 'Desk', 'qty': '3'}, {'name': 'Chair', 'qty': '3'}]
         response = self.client.patch(url, data={'revision': 0, 'items': items}, content_type='application/json')
         self.assertEqual(response.status_code, 400)
-        self.assertIn('bid limit of 5', response.json()['error'])
-        items[1]['qty'] = '2'
+        self.assertIn('bid limit of 3', response.json()['error'])
+        items[1].update(qty='10', appraised=False)
         response = self.client.patch(url, data={'revision': 0, 'items': items}, content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(len(response.json()['items']), 2)
+        self.assertFalse(response.json()['items'][1]['appraised'])
 
     def test_inspector_submission_allows_quantity_below_bid_limit(self):
         job = Job.objects.create(owner=self.admin, source_bid=self.bid, inspector=self.inspector, status='In-Progress')
@@ -86,8 +88,8 @@ class BidJobCountTests(TestCase):
         url = f'/api/inspector/jobs/{job.pk}/'
         response = self.client.post(url, data=json.dumps({'action': 'complete', 'revision': 0}), content_type='application/json')
         self.assertEqual(response.status_code, 400, response.content)
-        self.assertIn('bid limit of 5', response.json()['error'])
-        job.inspectionParts[0]['qty'] = '3'
+        self.assertIn('bid limit of 3', response.json()['error'])
+        job.items = [{'itemId': 'desk', 'appraised': False}]
         job.save()
         response = self.client.post(url, data=json.dumps({'action': 'complete', 'revision': 0}), content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)

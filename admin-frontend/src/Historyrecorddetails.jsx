@@ -5,6 +5,7 @@ import { FaEye } from 'react-icons/fa';
 import { bidFields, readBidList } from './bidFields';
 import ItemImage from './ItemImage';
 import './Jobspage.css';
+import JobDocuments from './JobDocuments';
 
 // Read-only view of a history record, laid out like the Jobs screen.
 const itemColumns = [['name', 'Name'], ['type', 'Type'], ['make', 'Make'], ['model', 'Model'], ['year', 'Year'], ['hoursMiles', 'Hours/Miles']];
@@ -26,8 +27,8 @@ const rateFields = [
     ['additionalAppraisalCharge', 'Additional appraisal charge'],
 ];
 const sectionFields = {
-    'Appraised Items': [['count', '# of appraised items'], ...rateFields],
-    'Non Appraised Items': [['count', '# of non appraised items'], ...rateFields],
+    'Appraised Items': [['count', '# of Inspected Items'], ...rateFields],
+    'Non Appraised Items': [['count', '# of Inspected Items'], ...rateFields],
     'Inspection Fees': [
         ['locationSurcharge', 'Location surcharge'],
         ['totalInspectedItems', 'Total Inspected Items'], ['totalNonInspectedItems', 'Total Non-Inspected Items'],
@@ -65,7 +66,7 @@ export default function HistoryRecordDetails({ record, onBack }) {
     const isJob = record.recordType === 'Job';
     const recordFields = isJob ? bidFields : getBidSections(record.appraisalType).flatMap(([, fields]) => fields);
     const infoSection = isJob ? 'Job Information' : 'Bid Information';
-    const sections = isJob ? [infoSection, ...Object.keys(sectionGroups), 'Items', 'Assigned Inspector'] : [infoSection];
+    const sections = isJob ? [infoSection, ...Object.keys(sectionGroups), 'Items', 'Documents', 'Assigned Inspector'] : [infoSection];
     const [activeSection, setActiveSection] = useState(infoSection);
     const [valuationView, setValuationView] = useState('Current');
     const [historyStatus, setHistoryStatus] = useState(() => record.valuationHistory?.some((entry) => entry.status === 'Saved') ? 'Saved' : 'Accepted');
@@ -109,6 +110,8 @@ export default function HistoryRecordDetails({ record, onBack }) {
                                 <ReadOnlyField key={field} id={`record-${field}`} label={label} value={show(field === 'appraisalType' ? appraisalTypeLabel(record[field]) : record[field])} />
                             ))}
                         </div>
+                    ) : activeSection === 'Documents' ? (
+                        <JobDocuments jobId={record.id} />
                     ) : sectionGroups[activeSection] ? (
                         <div className="job_section_fields">
                             {sectionGroups[activeSection].filter(section => section !== 'Inspection Fees' || !(record?.appraisalType === 'Machinery & Equipment (M&E)' && record?.reportFormat === 'Desktop')).map((sectionName, groupIndex) => {
