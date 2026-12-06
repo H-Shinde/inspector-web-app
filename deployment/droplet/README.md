@@ -79,6 +79,35 @@ mailbox and open the intended HTTPS app.
 
 ## Back up and update
 
+### Daily database snapshots
+
+The backup script uses SQLite's online backup API, so Django can stay running.
+It keeps the five most recent successful daily snapshots in
+`/var/backups/inspector-db`. A second successful run on the same UTC day replaces
+that day's snapshot. A failed copy leaves the previous snapshots in place.
+
+From `deployment/droplet`, install the script and run a first backup. It prints
+the snapshot path on success.
+
+```sh
+sudo install -o root -g root -m 0755 backup_database.py /usr/local/sbin/inspector-db-backup
+sudo /usr/local/sbin/inspector-db-backup "$PWD/data/db.sqlite3"
+```
+
+Run `sudo crontab -e` and add the following entry, replacing
+`/absolute/path/to/inspector-web-app` with the Droplet checkout path. This starts
+the backup at 2:15 a.m. in the Droplet's time zone.
+
+```cron
+15 2 * * * /usr/local/sbin/inspector-db-backup "/absolute/path/to/inspector-web-app/deployment/droplet/data/db.sqlite3" >> /var/log/inspector-db-backup.log 2>&1
+```
+
+Check the schedule with `sudo crontab -l` and the snapshots with
+`sudo ls -lh /var/backups/inspector-db`. Check
+`sudo tail -30 /var/log/inspector-db-backup.log` after the first scheduled run.
+
+### Release backups
+
 Keep encrypted off-Droplet copies of `data/` and `.env`. For a consistent
 filesystem backup, stop the services during a maintenance window, then archive
 the data directory:
