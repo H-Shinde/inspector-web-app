@@ -9,6 +9,11 @@ test('Onsite M&E retains Inspection Fees', () => {
     expect(getBidSections('Machinery & Equipment (M&E)', 'Onsite').map(([title]) => title)).toContain('Inspection Fees');
 });
 
+test('Onsite M&E shows both calculated totals in Pricing', () => {
+    const { Pricing } = Object.fromEntries(getNewBidSections('Machinery & Equipment (M&E)', 'Onsite'));
+    expect(Pricing).toContainEqual(['total', 'Inspection Total', 'subtotal']);
+    expect(Pricing).toContainEqual(['totalAppraisal', 'Appraisal Total', 'subtotal']);
+});
 
 test('Onsite exposes independent tier controls in their respective sections', () => {
     const sections = Object.fromEntries(getBidSections('Machinery & Equipment (M&E)', 'Onsite'));

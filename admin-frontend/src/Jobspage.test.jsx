@@ -68,7 +68,7 @@ test('assigns a database inspector on the job', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Assign inspector' }));
     await waitFor(() => expect(updateJob).toHaveBeenCalledWith(42, { inspectorId: 7, revision: 0 }));
 });
-test('warns before saving an excess quantity and blocks the save with an error', async () => {
+test('warns about excess quantity and saves the appraised item', async () => {
     saved.expectedItemCount = 8;
     saved.expectedAppraisedItemCount = 5;
     saved.items = [{ itemId: 'existing', name: 'Desk', qty: '3' }];
@@ -80,13 +80,11 @@ test('warns before saving an excess quantity and blocks the save with an error',
     fireEvent.change(dialog.getByLabelText('Quantity'), { target: { value: '3' } });
     expect(dialog.getByRole('status')).toHaveTextContent('The bid limit is 5');
     fireEvent.click(dialog.getByRole('button', { name: 'Add item' }));
-    expect(dialog.getByRole('alert')).toHaveTextContent('A total of 6 appraised units exceeds the bid limit of 5');
-    expect(updateJob).not.toHaveBeenCalled();
-    fireEvent.change(dialog.getByLabelText('Appraised'), { target: { value: 'no' } });
-    expect(dialog.queryByRole('alert')).not.toBeInTheDocument();
-    fireEvent.click(dialog.getByRole('button', { name: 'Add item' }));
-    await waitFor(() => expect(updateJob).toHaveBeenCalledTimes(1));
-    expect(updateJob.mock.calls[0][1].items[1]).toMatchObject({ qty: '3', appraised: false });
+    await screen.findByText('Chair');
+    expect(updateJob).toHaveBeenCalledTimes(1);
+    expect(updateJob.mock.calls[0][1].items[1]).toMatchObject({ name: 'Chair', qty: '3' });
+    expect(screen.getByText(/This job has 6 appraised units against a bid limit of 5/)).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 test('adds an item through Django and closes only after success', async () => {
     await open(); fireEvent.click(screen.getByRole('button', { name: 'Items' }));
@@ -104,7 +102,7 @@ test('retains item draft when saving fails', async () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Add item' }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Forklift' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
-    await screen.findByText('Unable to save the item. Please try again.');
+    await within(screen.getByRole('dialog')).findByText('Server unavailable');
     expect(screen.getByLabelText('Name')).toHaveValue('Forklift');
 });
 test('does not save negative fees', async () => {

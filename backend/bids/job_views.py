@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from .models import bid_item_count, Job, Bid, Inspector, initial_job_section_details
 from .forms import JobImportForm
-from .inspection_items import merge_inspection_items, parts_from_items, current_job_items, inspection_quantity, validate_unique_serial_numbers
+from .inspection_items import merge_inspection_items, parts_from_items, current_job_items, validate_unique_serial_numbers
 
 RATES = ['count', 'inspectionRate', 'customInspectionRate', 'additionalInspectionCharge', 'appraisalRate', 'customAppraisalRate', 'additionalAppraisalCharge']
 SECTIONS = {
@@ -19,8 +19,8 @@ SECTIONS = {
 ITEM_FIELDS = ['name', 'qty', 'condition', 'type', 'make', 'model', 'serialNumber', 'year', 'hoursMiles', 'photoNumber', 'referenceNumber', 'comments']
 
 
-def serialize_job(job, inspector_app=False):
-    from .views import serialize_bid
+def serialize_job(job, inspector_app=False, history=False):
+    from .views import serialize_bid, stored_history_fields
     result = serialize_bid(job.source_bid, include_job=False)
     current_items = current_job_items(job)
     photo_groups = {}
@@ -48,6 +48,8 @@ def serialize_job(job, inspector_app=False):
         'createdAt': job.createdAt, 'completedAt': job.completedAt, 'deletedAt': job.deletedAt,
         'pdf': result.get('engagementAgreement', ''),
     })
+    if history:
+        result['storedFields'] = stored_history_fields(job)
     if inspector_app:
         appraised = section_details['Appraised Items']
         fees = section_details.get('Inspection Fees', {})
@@ -190,8 +192,9 @@ def jobs(request):
         })
         return JsonResponse(serialize_job(job), status=201 if created else 200)
     records = Job.objects.filter(owner=request.user).select_related('source_bid', 'inspector').prefetch_related('inspection_photos').order_by('-createdAt', '-id')
-    records = records.filter(status__in=['Complete', 'Deleted']) if request.GET.get('history') == '1' else records.exclude(status__in=['Complete', 'Deleted'])
-    return JsonResponse({'jobs': [serialize_job(job) for job in records]})
+    history = request.GET.get('history') == '1'
+    records = records.filter(status__in=['Complete', 'Deleted']) if history else records.exclude(status__in=['Complete', 'Deleted'])
+    return JsonResponse({'jobs': [serialize_job(job, history=history) for job in records]})
 
 
 @require_http_methods(['GET', 'PATCH', 'DELETE'])
@@ -232,18 +235,8 @@ def job_detail(request, pk):
         if 'items' in data:
             if 'revision' not in data:
                 raise ValueError('Provide the job revision when updating items.')
-            previous_items = current_job_items(job)
             job.items = clean_items(data['items'])
             validate_unique_serial_numbers(job.items, 'serialNumber')
-            expected = job.source_bid.totalInspectedItems
-            if expected is not None:
-                total_quantity = inspection_quantity([{**item, 'qty': item.get('qty') or '1'} for item in job.items], appraised_only=True)
-                if total_quantity > expected:
-                    previous_quantity = inspection_quantity([
-                        {**item, 'qty': item.get('qty') or '1'} for item in previous_items
-                    ], appraised_only=True)
-                    if total_quantity > previous_quantity:
-                        raise ValueError(f'A total of {total_quantity} appraised units exceeds the bid limit of {expected}.')
             job.inspectionParts = parts_from_items(job.items, job.inspectionParts, only_saved=True)
         if 'sectionDetails' in data:
             for section, changes in clean_sections(data['sectionDetails']).items():

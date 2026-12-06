@@ -27,7 +27,7 @@ export const bidSections = [
     ['Appraisal Rates', [
         ['tier', 'Tier', 'tier'],
         ['totalInspectedItems', '# of Inspected Items', 'number'],
-        ['totalNonInspectedItems', '# of Inspected Items', 'number'],
+        ['totalNonInspectedItems', '# of Non Inspected Items', 'number'],
         ['appraisalRate', 'Appraisal Rate', 'number'],
         ['nonAppraisalRate', 'Non-Inspected Appraisal Rate', 'number'],
     ]],

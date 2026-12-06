@@ -4,6 +4,7 @@ from django.utils import timezone
 from .calculation import current_settings_rules
 
 from .models import Bid, Inspector, Client, BidSettings
+from .tier_rates import TIER_PRICING_VERSIONS, subtotals, rate, default_tier_tables, selected_tiers
 from .validation import contact_error
 
 
@@ -14,14 +15,12 @@ class BidForm(forms.ModelForm):
             return
         bid = self.instance
         routing_changed = self.original_pricing_type != (bid.appraisalType, bid.reportFormat)
-        if bid._state.adding or (routing_changed and bid.calculationVersion in ['tiers-v1', 'rates-v1', 'desktop-tiers-v1', 'flat-v1']) or (bid.appraisalType == 'Machinery & Equipment (M&E)' and bid.reportFormat == 'Desktop' and bid.calculationVersion == 'rates-v1'):
-            bid.calculationVersion = ('desktop-tiers-v1' if bid.reportFormat == 'Desktop' else 'tiers-v1') if bid.appraisalType == 'Machinery & Equipment (M&E)' else 'flat-v1'
-            if bid.calculationVersion not in ['tiers-v1', 'desktop-tiers-v1']:
+        if bid._state.adding or (routing_changed and bid.calculationVersion in (*TIER_PRICING_VERSIONS, 'rates-v1', 'flat-v1')) or (bid.appraisalType == 'Machinery & Equipment (M&E)' and bid.reportFormat == 'Desktop' and bid.calculationVersion == 'rates-v1'):
+            bid.calculationVersion = ('desktop-tiers-v1' if bid.reportFormat == 'Desktop' else 'tiers-v2') if bid.appraisalType == 'Machinery & Equipment (M&E)' else 'flat-v1'
+            if bid.calculationVersion not in TIER_PRICING_VERSIONS:
                 bid.tier = 1
                 bid.tierRates = None
-        if self.instance.calculationVersion in ['tiers-v1', 'desktop-tiers-v1']:
-            from .tier_rates import subtotals, rate, default_tier_tables, selected_tiers
-            bid = self.instance
+        if bid.calculationVersion in TIER_PRICING_VERSIONS:
             if bid._state.adding or not bid.tierRates:
                 saved = BidSettings.objects.filter(owner=self.user).first()
                 bid.tierRates = saved.tierRates if saved else default_tier_tables()

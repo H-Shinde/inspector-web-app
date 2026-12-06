@@ -1,5 +1,6 @@
 from copy import deepcopy
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from .tier_rates import TIER_PRICING_VERSIONS, subtotals
 
 TYPES = ['Business Valuation (BV)', 'Calculation Valuation', 'Machinery & Equipment (M&E)']
 FIELDS = {
@@ -86,13 +87,12 @@ def calculate_total(bid):
     version = getattr(bid, 'calculationVersion', 'legacy')
     if version == 'manual-job':
         return bid.bidAmount
-    if version in ['rates-v1', 'tiers-v1', 'desktop-tiers-v1', 'flat-v1']:
+    if version in (*TIER_PRICING_VERSIONS, 'rates-v1', 'flat-v1'):
         inspected = Decimal(bid.totalInspectedItems or 0)
         non_appraised = Decimal(bid.totalNonInspectedItems or 0)
         inspection = Decimal('0') if bid.reportFormat == 'Desktop' else (bid.inspectionRate or 0) * inspected
         appraisal = (bid.appraisalRate or 0) * inspected + (bid.nonAppraisalRate or 0) * non_appraised
-        if bid.calculationVersion in ['tiers-v1', 'desktop-tiers-v1']:
-            from .tier_rates import subtotals
+        if version in TIER_PRICING_VERSIONS:
             inspection, appraisal = subtotals(bid)
         if version == 'flat-v1':
             inspection = Decimal('0')

@@ -23,11 +23,14 @@ jest.mock('datatables.net-react', () => {
     return Table;
 });
 
-test('exports filtered history rows with their references and totals', async () => {
+test('exports all record fields for filtered history rows', async () => {
     const row = {
-        referenceNumber: 'JOB-000003', recordType: 'Job', businessName: 'Example, "Co"',
+        id: 3, referenceNumber: 'JOB-000003', recordType: 'Job', businessName: 'Example, "Co"',
         name: '=2+2', status: 'Completed', totalBid: '1250.00',
+        storedFields: { status: 'Complete', owner_id: 8, items: [{ name: 'Forklift', qty: '2' }] },
     };
+    listJobs.mockResolvedValueOnce([row]);
+    listBids.mockResolvedValueOnce([{ id: 12, status: 'Declined', storedFields: { referenceCode: 'BID-12' } }]);
     mockRows.mockReturnValue({ data: () => ({ toArray: () => [row] }) });
     let downloaded;
     const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () { downloaded = this.download; });
@@ -36,7 +39,7 @@ test('exports filtered history rows with their references and totals', async () 
     URL.revokeObjectURL = jest.fn();
     try {
         render(<History />);
-        await screen.findByText('Example Co');
+        await screen.findByText('Example, "Co"');
         jest.useFakeTimers();
         fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
         expect(downloaded).toBe('history.csv');
@@ -53,6 +56,10 @@ test('exports filtered history rows with their references and totals', async () 
         expect(csv).toContain('"Reference number","Type","Business name"');
         expect(csv).toContain('"JOB-000003","Job","Example, ""Co""","\'=2+2"');
         expect(csv).toContain('"1250.00"');
+        expect(csv).toContain('"items","owner_id","referenceCode"');
+        expect(csv).toContain('"Complete"');
+        expect(csv).toContain('"[{""name"":""Forklift"",""qty"":""2""}]"');
+        expect(csv).not.toContain('BID-12');
     } finally {
         jest.useRealTimers();
         click.mockRestore();

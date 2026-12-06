@@ -1,6 +1,7 @@
 import { useRecordSeen } from './updates';
 import { UpdateBadge } from './updates';
 import { getJob, listJobs, updateJob } from './jobsApi';
+import { watchJobUpdates } from './watchJobUpdates';
 import useInspectorDirectory from './useInspectorDirectory';
 import { validateInput } from './fieldValidation';
 import ValidatedForm from './ValidatedForm';
@@ -202,20 +203,29 @@ function Jobspage({ navigate = (url) => window.location.assign(url) }) {
     useRecordSeen('job', job?.id, job?.revision);
     const archived = ['Complete', 'Deleted'].includes(job?.status);
     useEffect(() => {
-        if (!selectedId || saveCount > 0 || itemEditor || typeof EventSource === 'undefined') return;
+        if (!selectedId || saveCount > 0 || itemEditor) return;
         const controller = new AbortController();
-        const updates = new EventSource('/api/job-events/', { withCredentials: true });
-        const refresh = () => {
-            void getJob(selectedId, controller.signal).then((record) => {
-                if (!controller.signal.aborted && record.revision !== currentJob.current?.revision) {
+        let refreshError;
+        const refresh = () =>
+            getJob(selectedId, controller.signal).then((record) => {
+                if (controller.signal.aborted) return;
+                if (refreshError) {
+                    const resolvedError = refreshError;
+                    setJobError((message) => message === resolvedError ? '' : message);
+                    refreshError = undefined;
+                }
+                if (record.revision !== currentJob.current?.revision) {
                     currentJob.current = record;
                     setJobs([record]);
                     setDetails({ [record.id]: record.sectionDetails || {} });
                 }
-            }).catch((error) => { if (!controller.signal.aborted) setJobError(error.message); });
-        };
-        updates.addEventListener('jobs-changed', refresh);
-        return () => { updates.close(); controller.abort(); };
+            }).catch((error) => {
+                if (controller.signal.aborted) return;
+                refreshError = error.message;
+                setJobError(refreshError);
+            });
+        const stop = watchJobUpdates('/api/job-events/', refresh);
+        return () => { stop(); controller.abort(); };
     }, [selectedId, saveCount, itemEditor]);
 
     const saveJob = (changes) => {
@@ -257,10 +267,6 @@ function Jobspage({ navigate = (url) => window.location.assign(url) }) {
         if (savingItem) return;
         const name = itemEditor.item.name?.trim();
         if (!name) return;
-        if (proposedExcess) {
-            setItemSaveError(`Item could not be saved. A total of ${proposedQuantity} appraised units exceeds the bid limit of ${itemLimit}.`);
-            return;
-        }
         setItemSaveError('');
         const itemId = crypto.randomUUID();
         setSavingItem(true);

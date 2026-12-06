@@ -68,18 +68,15 @@ class BidJobCountTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(self.client.get(inspector_url).json()['jobs'][0]['compensation'], '144.25')
 
-    def test_job_item_updates_cap_total_quantity_across_rows(self):
+    def test_job_item_updates_allow_appraised_quantity_above_bid_count(self):
         job = Job.objects.create(owner=self.admin, source_bid=self.bid)
         url = f'/api/jobs/{job.pk}/'
         items = [{'name': 'Desk', 'qty': '3'}, {'name': 'Chair', 'qty': '3'}]
         response = self.client.patch(url, data={'revision': 0, 'items': items}, content_type='application/json')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('bid limit of 3', response.json()['error'])
-        items[1].update(qty='10', appraised=False)
-        response = self.client.patch(url, data={'revision': 0, 'items': items}, content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(len(response.json()['items']), 2)
-        self.assertFalse(response.json()['items'][1]['appraised'])
+        self.assertEqual(response.json()['expectedAppraisedItemCount'], 3)
+        job.refresh_from_db()
+        self.assertEqual([(item['qty'], item['appraised']) for item in job.items], [('3', True), ('3', True)])
 
     def test_inspector_submission_allows_quantity_below_bid_limit(self):
         job = Job.objects.create(owner=self.admin, source_bid=self.bid, inspector=self.inspector, status='In-Progress')
@@ -94,14 +91,14 @@ class BidJobCountTests(TestCase):
         response = self.client.post(url, data=json.dumps({'action': 'complete', 'revision': 0}), content_type='application/json')
         self.assertEqual(response.status_code, 200, response.content)
 
-    def test_explicit_zero_caps_items_but_unspecified_counts_allow_them(self):
+    def test_explicit_zero_bid_count_allows_appraised_items(self):
         self.bid.totalInspectedItems = 0
         self.bid.totalNonInspectedItems = None
         self.bid.save()
         job = Job.objects.create(owner=self.admin, source_bid=self.bid)
         url = f'/api/jobs/{job.pk}/'
         data = {'revision': 0, 'items': [{'name': 'Desk'}]}
-        self.assertEqual(self.client.patch(url, data=data, content_type='application/json').status_code, 400)
-        self.bid.totalInspectedItems = None
-        self.bid.save()
-        self.assertEqual(self.client.patch(url, data=data, content_type='application/json').status_code, 200)
+        response = self.client.patch(url, data=data, content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['expectedAppraisedItemCount'], 0)
+        self.assertTrue(response.json()['items'][0]['appraised'])

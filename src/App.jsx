@@ -1,7 +1,8 @@
 import InvitationGate from './components/InvitationGate';
 import { UpdatesProvider, useRecordSeen, useConversationSeen, useUpdatesRefresh } from './updates';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { inspectorRequest, inspectorJob } from './inspectorApi';
+import { watchJobUpdates } from '../admin-frontend/src/watchJobUpdates';
 import InspectorInvitation from "./components/InspectorInvitation";
 import ProfileSetup from "./components/ProfileSetup";
 import Welcome from "./components/Welcome";
@@ -61,8 +62,12 @@ function AppContent() {
   const [validatedInvite, setValidatedInvite] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [jobError, setJobError] = useState('');
-  const loadJobs = async () => {
+  const jobRequests = useRef({ started: 0, applied: 0 });
+  const loadJobs = async (signal) => {
+    const requestId = ++jobRequests.current.started;
     const data = await inspectorRequest('/api/inspector/jobs/');
+    if (signal?.aborted || requestId < jobRequests.current.applied) return;
+    jobRequests.current.applied = requestId;
     setJobs(data.jobs.map(inspectorJob)); setInspectorId(data.inspectorId); setInspectorNumber(data.inspectorNumber); setName(data.name); setEmail(data.email || ''); setJobError('');
   };
   useUpdatesRefresh('profile', () => { void loadJobs().catch((error) => setJobError(error.message)); });
@@ -80,13 +85,15 @@ function AppContent() {
   const viewingJobs = ['dashboard', 'parts', 'sheet', 'job', 'messages', 'profile'].includes(step);
   useEffect(() => {
     if (!viewingJobs) return;
-    const refresh = () => { void loadJobs().catch((error) => setJobError(error.message)); };
-    const updates = typeof EventSource !== 'undefined' ? new EventSource('/api/inspector/events/', { withCredentials: true }) : null;
-    updates?.addEventListener('jobs-changed', refresh);
-    updates?.addEventListener('session-expired', () => { updates.close(); setStep('login'); });
-    const timer = updates ? null : window.setInterval(refresh, 3000);
-    window.addEventListener('focus', refresh);
-    return () => { updates?.close(); window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+    const controller = new AbortController();
+    const sessionExpired = () => { controller.abort(); setStep('login'); };
+    const refresh = () => loadJobs(controller.signal).catch((error) => {
+      if (controller.signal.aborted) return;
+      if ([401, 403, 404].includes(error.status)) sessionExpired();
+      else setJobError(error.message);
+    });
+    const stop = watchJobUpdates('/api/inspector/events/', refresh, sessionExpired);
+    return () => { controller.abort(); stop(); };
   }, [viewingJobs]);
   const [activeId, setActiveId] = useState(null);
   const [partId, setPartId] = useState(null); // null = adding a new part

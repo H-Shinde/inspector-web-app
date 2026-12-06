@@ -4,7 +4,7 @@ import { UpdateBadge } from './updates';
 import StateTypeahead from './StateTypeahead';
 import { assetPercentageFields, calculationTerms, settingAmount } from './bidCalculation';
 import ClientTypeahead from './ClientTypeahead';
-import { usesNewBidTiers, newBidSubtotals } from './newBidPricing';
+import { usesNewBidTiers, newBidPricingVersion, newBidSubtotals } from './newBidPricing';
 import { reportChoices, reportSelection, reportFields } from './appraisalTypes';
 import useBidSettings from './useBidSettings';
 import ValidatedForm from './ValidatedForm';
@@ -111,7 +111,7 @@ function AddBidpage({ navigate }) {
     const submissionDraft = {
         ...Object.fromEntries(Object.entries(draft).filter(([field]) => field !== 'tier' && visibleFields.has(field))),
         ...(visibleFields.has('intendedUser') ? { intendedUser } : {}),
-        calculationVersion: usesTiers ? (draft.reportFormat === 'Desktop' ? 'desktop-tiers-v1' : 'tiers-v1') : 'flat-v1',
+        calculationVersion: newBidPricingVersion(draft),
         calculationRules: calculationSettings.data?.rules,
         ...(usesTiers ? { tierRates: calculationSettings.data?.tierRates, tier: draft.tier || '1' } : {}),
     };

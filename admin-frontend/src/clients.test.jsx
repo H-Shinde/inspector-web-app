@@ -1,12 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import Clients from './clients';
-import { listClients, createClient } from './bidsApi';
-jest.mock('./bidsApi', () => ({ listClients: jest.fn(), createClient: jest.fn() }));
+import { listClients, createClient, deleteClient } from './bidsApi';
+jest.mock('./bidsApi', () => ({ listClients: jest.fn(), createClient: jest.fn(), deleteClient: jest.fn() }));
 jest.mock('datatables.net-react', () => {
     const React = require('react');
-    const Table = React.forwardRef(({ data }, ref) => {
+    const Table = React.forwardRef(({ data, columns, slots }, ref) => {
         React.useImperativeHandle(ref, () => ({ dt: () => ({ row: (tr) => ({ data: () => data.find((row) => String(row.id) === tr.dataset.id) }) }) }));
-        return <table><tbody>{data.map((row) => <tr key={row.id} data-id={row.id} tabIndex={0}><td>{row.name}</td><td>{row.businessName}</td></tr>)}</tbody></table>;
+        return <table><tbody>{data.map((row) => <tr key={row.id} data-id={row.id} tabIndex={0}><td>{row.name}</td><td>{row.businessName}</td><td>{slots[columns.length - 1](null, null, row)}</td></tr>)}</tbody></table>;
     });
     Table.use = () => {};
     return Table;
@@ -18,6 +18,7 @@ beforeEach(() => {
     listClients.mockResolvedValue([client]);
     createClient.mockResolvedValue({ ...client, id: 43, name: 'New Client' });
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
     delete window.location; window.location = { href: '', search: '' };
 });
 async function openAdd() {
@@ -33,7 +34,21 @@ test('loads server records and opens details by server ID without browser record
     fireEvent.click(await screen.findByText('Database Client'));
     expect(screen.queryByText('Old browser record')).not.toBeInTheDocument();
     expect(window.location.href).toBe('/Clientspage?clientId=42');
-    expect(screen.queryByRole('button', { name: /Delete/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete Database Client' })).toBeInTheDocument();
+});
+test('deletes a client only after confirmation', async () => {
+    deleteClient.mockImplementationOnce(async () => { listClients.mockResolvedValue([]); });
+    render(<Clients />);
+    const remove = await screen.findByRole('button', { name: 'Delete Database Client' });
+    fireEvent.click(remove);
+    expect(deleteClient).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(deleteClient).not.toHaveBeenCalled();
+    fireEvent.click(remove);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Client' }));
+    expect(await screen.findByText('Client has been deleted.')).toBeInTheDocument();
+    expect(deleteClient).toHaveBeenCalledWith(42);
+    expect(screen.queryByText('Database Client')).not.toBeInTheDocument();
 });
 test('creates a client with server fields and updates the table only after success', async () => {
     await openAdd();

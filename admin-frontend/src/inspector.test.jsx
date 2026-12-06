@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Inspector from './inspector';
-import { listInspectors, createInspector, updateInspector, resendInspectorInvitation } from './inspectorApi';
-jest.mock('./inspectorApi', () => ({ listInspectors: jest.fn(), createInspector: jest.fn(), updateInspector: jest.fn(), resendInspectorInvitation: jest.fn() }));
+import { listInspectors, createInspector, updateInspector, deleteInspector, resendInspectorInvitation } from './inspectorApi';
+jest.mock('./inspectorApi', () => ({ listInspectors: jest.fn(), createInspector: jest.fn(), updateInspector: jest.fn(), deleteInspector: jest.fn(), resendInspectorInvitation: jest.fn() }));
 jest.mock('datatables.net-react', () => {
     const React = require('react');
     const Table = React.forwardRef(({ data, slots, columns }, ref) => {
@@ -24,6 +24,17 @@ test('loads real inspectors and their ZIP-based location', async () => {
     expect(await screen.findByText('Database Inspector')).toBeInTheDocument();
     expect(screen.getByText('New York, NY 10001')).toBeInTheDocument();
     expect(screen.queryByText('Alex Morgan')).not.toBeInTheDocument();
+});
+test('confirms inspector deletion and keeps the dialog open if the inspector is assigned', async () => {
+    deleteInspector.mockRejectedValueOnce(new Error('This inspector is assigned to a job.'));
+    render(<Inspector />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Database Inspector' }));
+    expect(deleteInspector).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Inspector' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('assigned to a job');
+    expect(deleteInspector).toHaveBeenCalledWith(42);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('Database Inspector')).toBeInTheDocument();
 });
 test('creates an inspector using only an email', async () => {
     render(<Inspector />); await screen.findByText('Database Inspector');

@@ -10,7 +10,11 @@ import LogoutButton from './LogoutButton';
 import navLogo from './bison_logo_nav.png';
 import './Settings.css';
 import { tierTables } from './tierRates';
-const tableLabels = { inspection: 'Inspection Rate by Item Quantity (Appraised)', nonAppraisedInspection: 'Inspection Rate by Item Quantity (Non-Appraised)', appraisal: 'Appraisal Rate by Item Quantity' };
+const tableLabels = {
+    inspection: 'Inspection Rate Inspected',
+    nonAppraisedInspection: 'Appraisal Rate of the Non-Inspected',
+    appraisal: 'Appraisal Rate Inspected',
+};
 
 // Fields that no longer appear anywhere on the Settings page.
 const hiddenFields = [

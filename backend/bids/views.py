@@ -10,6 +10,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from .forms import BidForm
 from .models import Bid, Inspector, Job, initial_job_section_details
+from .tier_rates import TIER_PRICING_VERSIONS, rate, default_tier_tables, selected_tiers
 
 
 def serialize_bid(bid, include_job=True):
@@ -19,8 +20,7 @@ def serialize_bid(bid, include_job=True):
         if field.name not in ["owner", "inspector", "agreement", "referenceCode"]
     }
 
-    if bid.calculationVersion in ['tiers-v1', 'desktop-tiers-v1']:
-        from .tier_rates import rate, default_tier_tables, selected_tiers
+    if bid.calculationVersion in TIER_PRICING_VERSIONS:
         tables = bid.tierRates or default_tier_tables()
         inspection_tier, _ = selected_tiers(bid)
         result['nonAppraisedInspectionRate'] = '0.00' if bid.reportFormat == 'Desktop' else format(rate(tables['nonAppraisedInspection'], inspection_tier, bid.totalNonInspectedItems or 0), '.2f')
@@ -35,6 +35,13 @@ def serialize_bid(bid, include_job=True):
     })
 
     return result
+
+
+def stored_history_fields(record):
+    fields = {field.attname: field.value_from_object(record) for field in record._meta.concrete_fields}
+    if isinstance(record, Bid):
+        fields["agreement"] = record.agreement.name
+    return fields
 
 
 from .inspector_views import inspectors
@@ -82,13 +89,18 @@ def bids(request):
         rows = Bid.objects.filter(
             owner=request.user,
         ).select_related("inspector").order_by("-createdAt")
-        if request.GET.get("history") == "1":
+        history = request.GET.get("history") == "1"
+        if history:
             rows = rows.exclude(status="Pending")
         else:
             rows = rows.filter(status="Pending")
 
         return JsonResponse({
-            "bids": [serialize_bid(bid) for bid in rows]
+            "bids": [
+                {**serialize_bid(bid), "storedFields": stored_history_fields(bid)}
+                if history else serialize_bid(bid)
+                for bid in rows
+            ]
         })
 
     try:

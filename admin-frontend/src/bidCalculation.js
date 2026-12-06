@@ -1,5 +1,5 @@
 export const assetPercentageFields = ['fmvContinuedUse', 'fairMarketValueRemoved', 'orderlyLiquidationValue', 'forcedLiquidationValue', 'other'];
-import { tierSubtotals } from './tierRates';
+import { tierPricingVersions, tierSubtotals } from './tierRates';
 export const calculationTypes = ['Business Valuation (BV)', 'Calculation Valuation', 'Machinery & Equipment (M&E)'];
 const valuation = [
     { field: 'consolidationFee', operation: 'add', multiplier: '100.00', when: 'always' },
@@ -36,10 +36,10 @@ export function calculationTerms(draft) {
     return rules[draft.appraisalType || calculationTypes[0]] || [];
 }
 export function calculateConfiguredTotal(draft) {
-    if (['rates-v1', 'tiers-v1', 'desktop-tiers-v1', 'flat-v1'].includes(draft.calculationVersion)) {
+    if ([...tierPricingVersions, 'rates-v1', 'flat-v1'].includes(draft.calculationVersion)) {
         const count = BigInt(Math.max(0, Math.trunc(Number(draft.totalInspectedItems) || 0)));
         const other = BigInt(Math.max(0, Math.trunc(Number(draft.totalNonInspectedItems) || 0)));
-        const subtotals = ['tiers-v1', 'desktop-tiers-v1'].includes(draft.calculationVersion) ? tierSubtotals(draft) : null;
+        const subtotals = tierPricingVersions.includes(draft.calculationVersion) ? tierSubtotals(draft) : null;
         const inspection = draft.calculationVersion === 'flat-v1' ? 0n : subtotals ? cents(subtotals.total.toFixed(2)) : draft.reportFormat === 'Desktop' ? 0n : cents(draft.inspectionRate) * count;
         const appraisal = draft.calculationVersion === 'flat-v1' ? cents(draft.bidAmount) : subtotals ? cents(subtotals.totalAppraisal.toFixed(2)) : cents(draft.appraisalRate) * count + cents(draft.nonAppraisalRate) * other;
         const consolidation = calculationTerms(draft).find((term) => term.field === 'consolidationFee');

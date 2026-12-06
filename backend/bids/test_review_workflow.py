@@ -24,6 +24,14 @@ class ReviewWorkflowTests(TestCase):
         self.job.refresh_from_db()
         return self.client.patch(f'/api/jobs/{self.job.pk}/', data=json.dumps({'status': status, 'revision': self.job.revision, **extra}), content_type='application/json')
 
+    def test_declined_bid_history_includes_all_stored_fields(self):
+        self.client.force_login(self.admin)
+        bid = Bid.objects.create(owner=self.admin, appraisalType='Business Valuation (BV)', status='Declined')
+        archived = self.client.get('/api/bids/?history=1').json()['bids'][0]
+        self.assertEqual(archived['id'], bid.pk)
+        self.assertEqual(set(archived['storedFields']), {field.attname for field in Bid._meta.concrete_fields})
+        self.assertEqual(archived['storedFields']['owner_id'], self.admin.pk)
+
     def test_submission_waits_for_admin_and_only_approval_archives(self):
         submitted = self.inspector_action()
         self.assertEqual(submitted.status_code, 200, submitted.content)
@@ -36,7 +44,10 @@ class ReviewWorkflowTests(TestCase):
         self.assertEqual(approved.status_code, 200, approved.content)
         self.assertIsNotNone(approved.json()['completedAt'])
         self.assertEqual(self.client.get('/api/jobs/').json()['jobs'], [])
-        self.assertEqual(self.client.get('/api/jobs/?history=1').json()['jobs'][0]['status'], 'Complete')
+        archived = self.client.get('/api/jobs/?history=1').json()['jobs'][0]
+        self.assertEqual(archived['status'], 'Complete')
+        self.assertEqual(set(archived['storedFields']), {field.attname for field in Job._meta.concrete_fields})
+        self.assertEqual(archived['storedFields']['inspectionParts'], [self.part])
         self.assertEqual(self.inspector_action().status_code, 409)
 
     def test_changes_feedback_edit_and_resubmit_cycle(self):

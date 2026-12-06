@@ -1,6 +1,7 @@
 import { RecordUpdateBadge } from './updates';
 import { UpdateBadge } from './updates';
 import { listJobs, finishJob, deleteJob, importJobs } from './jobsApi';
+import { watchJobUpdates } from './watchJobUpdates';
 import { csvToJobs } from './jobCsv';
 import { appraisalTypeLabel } from './appraisalTypes';
 import LogoutButton from './LogoutButton';
@@ -119,11 +120,8 @@ function JobHomepage({ navigate = (url) => window.location.assign(url), jobListC
         }).catch((error) => { if (!controller.signal.aborted) setError(error.message); })
             .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         void refresh();
-        const updates = typeof EventSource !== 'undefined' ? new EventSource('/api/job-events/', { withCredentials: true }) : null;
-        updates?.addEventListener('jobs-changed', refresh);
-        const timer = updates ? null : window.setInterval(refresh, 3000);
-        window.addEventListener('focus', refresh);
-        return () => { controller.abort(); updates?.close(); window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+        const stop = watchJobUpdates('/api/job-events/', refresh);
+        return () => { controller.abort(); stop(); };
     }, [attempt, jobListCache]);
 
     const columns = [

@@ -1,3 +1,4 @@
+import { tierPricingVersions } from './tierRates';
 import { bidReportType } from './appraisalTypes';
 import { decodePDFRawStream, drawLine, drawText, PDFDocument, PDFHexString, PDFName, degrees, layoutMultilineText, rgb, StandardFonts, TextAlignment } from 'pdf-lib';
 import { calculateTotalBid } from './bidFields';
@@ -12,7 +13,7 @@ const money = (value) => value === '' || value === undefined || value === null ?
 
 export function agreementValues(bid) {
     const reportType = bidReportType(bid) || 'Business Valuation';
-    const usesRushFee = ['flat-v1', 'rates-v1', 'tiers-v1', 'desktop-tiers-v1'].includes(bid.calculationVersion);
+    const usesRushFee = ['flat-v1', 'rates-v1', ...tierPricingVersions].includes(bid.calculationVersion);
     const rushAmount = usesRushFee ? bid.rushFee : bid.rushDiscount;
     const consolidationSelected = bid.consolidationFee === true;
     const consolidationRate = calculationTerms(bid).find((term) => term.field === 'consolidationFee')?.multiplier;

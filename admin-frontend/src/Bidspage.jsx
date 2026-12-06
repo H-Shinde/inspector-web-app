@@ -11,7 +11,8 @@ import LogoutButton from './LogoutButton';
 import { getBidSections } from './bidSections';
 import { useEffect, useRef, useState } from 'react';
 import { reportChoices, reportSelection, reportFields } from './appraisalTypes';
-import { tierSubtotals } from './tierRates';
+import { tierPricingVersions, tierSubtotals } from './tierRates';
+import { newBidPricingVersion } from './newBidPricing';
 import { calculateTotalBid } from './bidFields';
 import { getBid, updateBid, decideBid, readBidAgreement, listClients } from './bidsApi';
 import { createJob } from './jobsApi';
@@ -138,6 +139,18 @@ function Bidspage({ onChange }) {
     };
     const sections = getBidSections((editDraft || bid)?.appraisalType, (editDraft || bid)?.reportFormat);
     const fields = sections.find(([title]) => title === activeSection)?.[1] || [];
+    const changeReport = (choice) => {
+        const report = reportFields(choice);
+        const routingChanged = report.appraisalType !== bid.appraisalType || report.reportFormat !== bid.reportFormat;
+        const version = bid.calculationVersion;
+        const canChangePricing = tierPricingVersions.includes(version) || ['flat-v1', 'rates-v1'].includes(version);
+        setEditDraft({
+            ...editDraft,
+            ...report,
+            calculationVersion: routingChanged && canChangePricing ? newBidPricingVersion(report) : version,
+            tierRates: bid.tierRates || settings?.tierRates,
+        });
+    };
     const changeField = (field, value) => {
         if (!bid) return;
         setNotice('');
@@ -217,18 +230,18 @@ function Bidspage({ onChange }) {
                         <BidTypeSelect field={field} id={`view-${field}`} disabled={busy} value={editDraft[field]}
                             onChange={(event) => changeField(field, event.target.value)} />
                     ) : inputType === 'tier' ? <select id={`view-${field}`} disabled={!editDraft || busy} value={(editDraft || bid)?.[field] || (editDraft || bid)?.tier || 1} onChange={(event) => changeField(field, event.target.value)}>{[1,2,3,4,5].map((tier) => <option key={tier} value={tier}>Tier {tier}</option>)}</select>
-                    : inputType === 'appraisalType' ? <select id={`view-${field}`} disabled={!editDraft || busy} value={reportSelection(editDraft || bid)} onChange={(event) => setEditDraft({ ...editDraft, ...reportFields(event.target.value) })}>
+                    : inputType === 'appraisalType' ? <select id={`view-${field}`} disabled={!editDraft || busy} value={reportSelection(editDraft || bid)} onChange={(event) => changeReport(event.target.value)}>
                         <option value="">Select appraisal type</option>
                         {(editDraft || bid)?.appraisalType && ![BUSINESS_VALUATION, CALCULATION_VALUATION, MACHINERY_EQUIPMENT].includes((editDraft || bid).appraisalType) && <option>{(editDraft || bid).appraisalType}</option>}
                         {reportChoices.map((choice) => <option key={choice}>{choice}</option>)}
                     </select> : editDraft && field === 'reportFormat' && editDraft.appraisalType === 'Machinery & Equipment (M&E)' ? <select id={`view-${field}`} value={editDraft[field] ?? ''} onChange={(event) => changeField(field, event.target.value)}>
                         <option value="">Select report format</option><option>Onsite</option><option>Desktop</option>
                     </select> : editDraft && inputType === 'checkbox' ? <input id={`view-${field}`} type="checkbox" checked={['fmvContinuedUse', 'fairMarketValueRemoved', 'orderlyLiquidationValue', 'forcedLiquidationValue'].includes(field) ? Number(editDraft[field]) !== 0 : !!editDraft[field]} onChange={(event) => changeField(field, event.target.checked)} />
-                        : <input id={`view-${field}`} type={editDraft && !['status', 'total', 'subtotal', 'appraisalType'].includes(inputType) ? inputType : 'text'} readOnly={!editDraft || ['status', 'referenceNumber', 'totalBid', 'total', 'totalAppraisal'].includes(field) || (['tiers-v1', 'desktop-tiers-v1'].includes(editDraft?.calculationVersion) && (['appraisalRate', 'inspectionRate', 'nonAppraisedInspectionRate'].includes(field) || (editDraft.reportFormat === 'Desktop' && field === 'nonAppraisalRate')))} required={!!editDraft && field === 'businessName'}
+                        : <input id={`view-${field}`} type={editDraft && !['status', 'total', 'subtotal', 'appraisalType'].includes(inputType) ? inputType : 'text'} readOnly={!editDraft || ['status', 'referenceNumber', 'totalBid', 'total', 'totalAppraisal'].includes(field) || (tierPricingVersions.includes(editDraft?.calculationVersion) && (['appraisalRate', 'inspectionRate', 'nonAppraisedInspectionRate'].includes(field) || (editDraft.reportFormat === 'Desktop' && field === 'nonAppraisalRate')))} required={!!editDraft && field === 'businessName'}
                             min={inputType === 'number' ? 0 : undefined}
                             step={inputType === 'number' ? (['completionDays', 'additionalLocations'].includes(field) ? 1 : 0.01) : undefined}
 
-                            value={editDraft ? field === 'totalBid' ? totalForBid(editDraft) : ['tiers-v1', 'desktop-tiers-v1'].includes(editDraft.calculationVersion) && (['total', 'totalAppraisal', 'inspectionRate', 'nonAppraisedInspectionRate', 'appraisalRate'].includes(field) || (editDraft.reportFormat === 'Desktop' && field === 'nonAppraisalRate')) ? tierSubtotals(editDraft)[field].toFixed(2) : editDraft[field] ?? '' : displayValue(field)}
+                            value={editDraft ? field === 'totalBid' ? totalForBid(editDraft) : tierPricingVersions.includes(editDraft.calculationVersion) && (['total', 'totalAppraisal', 'inspectionRate', 'nonAppraisedInspectionRate', 'appraisalRate'].includes(field) || (editDraft.reportFormat === 'Desktop' && field === 'nonAppraisalRate')) ? tierSubtotals(editDraft)[field].toFixed(2) : editDraft[field] ?? '' : displayValue(field)}
                             onChange={(event) => changeField(field, event.target.value)} />}
 
                 </div>

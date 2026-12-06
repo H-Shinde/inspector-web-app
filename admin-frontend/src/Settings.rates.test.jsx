@@ -10,6 +10,9 @@ test('both default rates can be edited and saved from the same settings view', a
     render(<Settings />);
     await screen.findByLabelText('Bid type');
     expect(screen.getByRole('region', { name: 'Tier rate tables' })).toBeInTheDocument();
+    for (const title of ['Inspection Rate Inspected', 'Appraisal Rate of the Non-Inspected', 'Appraisal Rate Inspected']) {
+        expect(screen.getByText(title, { exact: true })).toBeInTheDocument();
+    }
     expect(screen.getByLabelText('BV Rate')).toHaveValue(850);
     expect(screen.getByLabelText('CV Rate')).toHaveValue(425.5);
     fireEvent.change(screen.getByLabelText('BV Rate'), { target: { value: '950' } });

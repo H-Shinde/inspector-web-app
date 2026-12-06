@@ -15,9 +15,18 @@ test.each([
 test('On-site M&E uses the selected tier for appraisal and inspection charges', () => {
     const bid = { ...values, appraisalType: 'Machinery & Equipment (M&E)', reportFormat: 'Onsite' };
     expect(usesNewBidTiers(bid)).toBe(true);
-    expect(newBidSubtotals(bid).total).toBe(510);
+    expect(newBidSubtotals(bid).total).toBe(50);
     expect(newBidSubtotals(bid).totalAppraisal).toBe(96);
+    expect(calculateConfiguredTotal({ ...bid, calculationVersion: 'tiers-v2' })).toBe('146.00');
+    expect(calculateConfiguredTotal({ ...bid, calculationVersion: 'tiers-v1' })).toBe('606.00');
     expect(newBidSubtotals({ ...bid, tier: '1' }).totalAppraisal).toBe(56);
+});
+
+test('On-site M&E falls back to the regular inspection rate when the flat rate is zero', () => {
+    const tables = { appraisal: [[20]], inspection: [[10]], nonAppraisedInspection: [[0]] };
+    const bid = { ...values, tier: 1, appraisalType: 'Machinery & Equipment (M&E)', reportFormat: 'Onsite', tierRates: tables };
+    expect(newBidSubtotals(bid)).toMatchObject({ total: 100, totalAppraisal: 206 });
+    expect(calculateConfiguredTotal({ ...bid, calculationVersion: 'tiers-v2' })).toBe('306.00');
 });
 
 test('Desktop M&E uses Settings appraisal tiers for both groups, without inspection fees', () => {

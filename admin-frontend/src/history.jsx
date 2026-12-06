@@ -25,10 +25,14 @@ const fields = [
 ];
 const summaryFields = ['recordType', 'businessName', 'name', 'date', 'status', 'inspector', 'appraisalType'].map((key) => fields.find(([field]) => field === key));
 const columns = summaryFields.map(([data, title]) => ({ data, title, defaultContent: '', render: data === 'appraisalType' ? (value, type) => DT.render.text().display(appraisalTypeLabel(value)) : DT.render.text() }));
-const exportFields = [['referenceNumber', 'Reference number'], ...summaryFields, ['totalBid', 'Total bid']];
+const preferredExportFields = new Map([['referenceNumber', 'Reference number'], ...summaryFields, ['totalBid', 'Total bid']]);
+
+function exportRecord({ storedFields, ...record }) {
+    return { ...record, ...storedFields };
+}
 
 function csvCell(value) {
-    const text = String(value ?? '');
+    const text = value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
     const safeText = /^\s*[=+\-@]/u.test(text) ? `'${text}` : text;
     return `"${safeText.replaceAll('"', '""')}"`;
 }
@@ -76,10 +80,16 @@ export default function History() {
     const exportCsv = () => {
         const records = table.current?.dt().rows({ search: 'applied', order: 'current' }).data().toArray();
         if (!records) return;
+        const exportRecords = records.map(exportRecord);
+        const keys = new Set(rows.flatMap((row) => Object.keys(exportRecord(row))));
+        const exportFields = new Map(preferredExportFields);
+        for (const key of [...keys].sort()) {
+            if (!exportFields.has(key)) exportFields.set(key, key);
+        }
+        const headers = [...exportFields];
         const lines = [
-            exportFields.map(([, label]) => csvCell(label)).join(','),
-            ...records.map((record) => exportFields.map(([field]) =>
-                csvCell(field === 'appraisalType' ? appraisalTypeLabel(record[field]) : record[field])).join(',')),
+            headers.map(([, label]) => csvCell(label)).join(','),
+            ...exportRecords.map((record) => headers.map(([field]) => csvCell(record[field])).join(',')),
         ];
         const blob = new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);

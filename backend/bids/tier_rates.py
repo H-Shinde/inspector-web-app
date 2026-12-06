@@ -8,6 +8,7 @@ _DEFAULT_TABLES = json.loads(Path(__file__).with_name('tier_rate_defaults.json')
 APPRAISED_INSPECTION = _DEFAULT_TABLES['inspection']
 NON_APPRAISED_INSPECTION = _DEFAULT_TABLES['nonAppraisedInspection']
 APPRAISAL = _DEFAULT_TABLES['appraisal']
+TIER_PRICING_VERSIONS = ('tiers-v1', 'tiers-v2', 'desktop-tiers-v1')
 
 
 def default_appraisal_tiers():
@@ -30,10 +31,14 @@ def subtotals(bid):
     appraised = bid.totalInspectedItems or 0
     non_appraised = bid.totalNonInspectedItems or 0
     inspection_tier, appraisal_tier = selected_tiers(bid)
-    inspection = Decimal('0') if bid.reportFormat == 'Desktop' else (
-        rate(tables['inspection'], inspection_tier, appraised) * appraised
-        + rate(tables['nonAppraisedInspection'], inspection_tier, non_appraised) * non_appraised
-    )
+    inspection = Decimal('0')
+    if bid.reportFormat != 'Desktop':
+        inspection_rate = rate(tables['inspection'], inspection_tier, appraised)
+        flat_rate = rate(tables['nonAppraisedInspection'], inspection_tier, non_appraised)
+        if getattr(bid, 'calculationVersion', 'tiers-v1') == 'tiers-v2':
+            inspection = (flat_rate if flat_rate > 0 else inspection_rate) * appraised
+        else:
+            inspection = inspection_rate * appraised + flat_rate * non_appraised
     non_appraisal_rate = rate(tables['appraisal'], appraisal_tier, non_appraised) if bid.reportFormat == 'Desktop' else (bid.nonAppraisalRate or 0)
     appraisal = rate(tables['appraisal'], appraisal_tier, appraised) * appraised + non_appraisal_rate * non_appraised
     return inspection, appraisal

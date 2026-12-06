@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY index.html vite.config.js ./
 COPY src/ src/
+COPY admin-frontend/src/watchJobUpdates.js admin-frontend/src/
 COPY public/ public/
 RUN npm run build
 
